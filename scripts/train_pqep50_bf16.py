@@ -112,7 +112,7 @@ def attach_moe_expert_lora(
     attached: List[str] = []
     added_params = 0
     for mod_name, mod in model.named_modules():
-        if not mod_name.endswith(".mlp.experts"):
+        if not (mod_name == "mlp.experts" or mod_name.endswith(".mlp.experts")):
             continue
         for param_name in ("gate_up_proj", "down_proj"):
             p = getattr(mod, param_name, None)
