@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Model weights & large artifacts (never commit weights to Git)
+*.safetensors
+*.gguf
+*.bin
+*.pt
+*.pth
+models/
+checkpoints/
+
+# OS & Editor
+.DS_Store
+.ipynb_checkpoints/
+*.swp
+
+# Reference conversation PDFs (local notes)
+*.pdf
