@@ -529,10 +529,23 @@ def load_model_for_bf16_healing(
     ple_layers = getattr(tc, "ple_layer_ids", [1]) or [1]
 
     # Map entire 18.92B PQEP50 backbone to GPU 0; keep 20.48B PLE lookup table strictly on CPU RAM!
+    # IMPORTANT: `config.text_config.ple_layer_ids` can be 1-indexed (e.g. [2] -> `layers.1`),
+    # so we inspect `model.safetensors.index.json` directly for exact `.ple.ple_embedding` prefixes!
     device_map: Dict[str, Any] = {"": 0}
+    ple_prefixes = set()
+    idx_file = Path(model_dir) / "model.safetensors.index.json"
+    if idx_file.exists():
+        wmap = json.loads(idx_file.read_text(encoding="utf-8")).get("weight_map", {})
+        for k in wmap:
+            m_ple = re.match(r"^(.*\.ple\.ple_embedding)(?:\.|$)", k)
+            if m_ple:
+                ple_prefixes.add(m_ple.group(1))
     for lid in ple_layers:
-        device_map[f"model.language_model.layers.{lid}.ple.ple_embedding"] = "cpu"
-        device_map[f"model.layers.{lid}.ple.ple_embedding"] = "cpu"
+        for cand_lid in (lid, max(0, lid - 1)):
+            ple_prefixes.add(f"model.language_model.layers.{cand_lid}.ple.ple_embedding")
+            ple_prefixes.add(f"model.layers.{cand_lid}.ple.ple_embedding")
+    for pref in sorted(ple_prefixes):
+        device_map[pref] = "cpu"
 
     attn_impl = "sdpa"
     try:
@@ -543,12 +556,12 @@ def load_model_for_bf16_healing(
 
     print(
         f"[Model] Loading Pure-BF16 PQEP50 from {model_dir} | attn={attn_impl} | "
-        f"CPU PLE layers={ple_layers} | avail_RAM={_get_available_ram_gb():.1f} GiB",
+        f"CPU PLE prefixes={sorted(ple_prefixes)} | avail_RAM={_get_available_ram_gb():.1f} GiB",
         flush=True,
     )
     model = AutoModelForCausalLM.from_pretrained(
         str(model_dir),
-        torch_dtype=torch.bfloat16,
+        dtype=torch.bfloat16,
         device_map=device_map,
         attn_implementation=attn_impl,
         trust_remote_code=True,
