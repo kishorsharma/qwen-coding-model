@@ -158,28 +158,45 @@ def merge_checkpoint_shard_by_shard(base_dir: Path, ckpt_dir: Path, out_dir: Pat
     matched_keys = set()
     total_bytes = 0
 
+    def _resolve_key(base_name: str, table: Dict) -> str | None:
+        if base_name in table:
+            return base_name
+        # Handle Qwen4MoeForCausalLM (`model.layers.X`) vs VL safetensors (`model.language_model.layers.X`)
+        if base_name.startswith("model.language_model."):
+            alt = "model." + base_name[len("model.language_model."):]
+            if alt in table:
+                return alt
+        elif base_name.startswith("model."):
+            alt = "model.language_model." + base_name[len("model."):]
+            if alt in table:
+                return alt
+        return None
+
     for s_idx, shard_name in enumerate(shards, 1):
         tensors = load_file(str(base_dir / shard_name), device="cpu")
         out_tensors = {}
 
         for name, tensor in tensors.items():
-            if name in linear_deltas:
-                a, b, scale = linear_deltas[name]
+            k_lin = _resolve_key(name, linear_deltas)
+            k_moe = _resolve_key(name, moe_deltas)
+            k_rtr = _resolve_key(name, router_weights)
+            if k_lin is not None:
+                a, b, scale = linear_deltas[k_lin]
                 tensor = apply_linear_lora_fp32(tensor, a, b, scale)
                 merged_linear += 1
-                matched_keys.add(name)
-            elif name in moe_deltas:
-                a, b, scale = moe_deltas[name]
+                matched_keys.add(k_lin)
+            elif k_moe is not None:
+                a, b, scale = moe_deltas[k_moe]
                 tensor = apply_moe_lora_fp32(tensor, a, b, scale)
                 merged_moe += 1
-                matched_keys.add(name)
-            elif name in router_weights:
-                r_w = router_weights[name]
+                matched_keys.add(k_moe)
+            elif k_rtr is not None:
+                r_w = router_weights[k_rtr]
                 if r_w.shape != tensor.shape:
                     raise ValueError(f"Router shape mismatch for {name}: {r_w.shape} vs {tensor.shape}")
                 tensor = r_w.to(dtype=tensor.dtype).contiguous()
                 replaced_routers += 1
-                matched_keys.add(name)
+                matched_keys.add(k_rtr)
 
             out_tensors[name] = tensor
             total_bytes += tensor.numel() * tensor.element_size()
