@@ -52,4 +52,28 @@ Single source of truth for everything completed (`[x]`) and remaining (`[ ]`) in
 - [ ] **5.1** *(Optional)* Lightweight LoRA / logit-distillation healing pass (~3–5 hrs A100) — deferred since zero-shot `REAP25-Q5_K_M` already beat `UD-Q3_K_XL` at 24 GB and `PQEP50-Q5_K_M` beat `UD-IQ2_XS` by `+4.3%` on `MBPP+` at 16 GB
 - [x] **5.2** Published clean Hugging Face Model Cards across all 4 dedicated repos (`REAP50`, `REAP40`, `REAP25`, `PQEP50`) with exact VRAM tables, PLE CPU-offload instructions, HF sidebar explanation, and full 7-contender results
 - [x] **5.3** Uploaded winning coding-specialized GGUFs (12 GGUFs across 4 dedicated repos; next quant pass in `stage4_prune_and_gguf.ipynb` ready with `--tensor-type per_layer_token_embd=q4_0` for exact `11.52 GB` PLE) + raw `40×256` saliency & PQEP dataset ([`brijksharma/Qwen4-35B-A3B-Coding-REAP-Saliency`](https://huggingface.co/datasets/brijksharma/Qwen4-35B-A3B-Coding-REAP-Saliency)) to Hugging Face Hub
-- [x] **5.4** Updated repository `README.md`, `TODO.md`, `results/iso_vram_showdown.md`, `results/pqep_report_progressive50.md`, and complete lab `docs/journal.md` ready for GitHub push & community writeup
+- [x] **5.4** Published public GitHub repository ([`kishorsharma/qwen-coding-model`](https://github.com/kishorsharma/qwen-coding-model)), complete lab `docs/journal.md`, and ready-to-post community writeup (`docs/community_writeup.md`)
+
+---
+
+## Stage 6 — `PQEP50-v2`: Pure-BF16 Healing, Execution-Verified "Verify & Correct" Dataset & Imatrix Release
+> Full design spec: [`docs/v2_healing_plan.md`](docs/v2_healing_plan.md). Target base: **`PQEP50`** (`128` experts, `18.92B` GPU backbone = `37.8 GB` BF16; `20.48B` PLE frozen in CPU FP8 RAM).
+
+- [ ] **6.0** *(Colab CPU — 0 GPU credits, ~5 sec)* **v1 HF Cross-Link:** Add `PQEP50`, raw saliency dataset, and GitHub repo links across all 5 existing Hugging Face cards (`REAP50`, `REAP40`, `REAP25`, `PQEP50`, `REAP-Saliency`)
+- [ ] **6.1** *(Colab CPU — 0 GPU credits, ~45–60 min)* **Strict Coding-Only Dataset Filtering & Curation (`~20K–25K` rows):**
+  - [ ] Inspect live schemas of `DSFFGFG456/fable-5-coding-and-debugging-traces` & `r0b0tlab/qwen3.8-max-glm5.2-kimi-k3-distillation` *(drop `open-thoughts/OpenThoughts3-1.2M` to avoid weaker QwQ-32B regression)*
+  - [ ] Write & run `scripts/build_v2_coding_dataset.py`: strict coding/SWE/debugging/tool-use filter (English + code only), Python `ast.parse()` + JSON tool-arg checks, verbosity cap, dedup, **13-gram decontamination** (`HumanEval+`, `MBPP+`, `BIM PROMPT.md`, `LiveCodeBench`), and exact native Qwen4 `<think>`/`<tool_call>` normalization (~50% Fable-5, ~30% filtered `r0b0tlab`, ~20% Qwen4 coding anchor incl. ~25–30% non-thinking mode)
+  - [ ] Manually review random curated samples & save `sft_curated` split to Google Drive + Hugging Face (`brijksharma/Qwen4-Coding-Verified-Dataset`)
+- [ ] **6.2** *(Colab **G4 96GB** or **H100 80GB**, ~2.5–4 hrs)* **Round 1 Pure-BF16 LoRA Healing SFT on `PQEP50`:**
+  - [ ] Keep `20.48B` PLE 100% frozen in CPU FP8 RAM (`0 GB` VRAM)
+  - [ ] Run 10-step smoke verification (VRAM, gradients, assistant-only loss masking) before full launch
+  - [ ] Train BF16 LoRA (`r=32, α=64`) on Attention/DeltaNet + Shared Expert + Routed Experts + **unfrozen MoE router gates (`mlp.gate`, 21M params)**, cosine LR `1.5e-5`, 1–2 epochs, eval checkpoints every 250 steps
+- [ ] **6.3** *(Colab **G4 96GB** or **H100 80GB**, ~2.5–3 hrs)* **Rigorous "Verify & Correct" Loop + Saved Refined Dataset + Round 2 RFT & DPO:**
+  - [ ] Generate outputs from Round-1 `PQEP50-SFT` on **2,000–3,000 held-out non-benchmark unit-tested coding/debugging tasks** using batched `llama-server --parallel 8`
+  - [ ] Auto-verify every output in a real Python/`pytest` + JSON-schema sandbox; feed exact tracebacks/test failures back on failed tasks to generate **100%-passing verified repairs**
+  - [ ] Save & publish `verified_rft` + `verify_correct_pairs` `(prompt, tests, rejected_attempt, execution_feedback, chosen_verified_solution, repair_trajectory)` to **`brijksharma/Qwen4-Coding-Verified-Dataset`** on Hugging Face Hub
+  - [ ] Run short **Round 2 RFT + DPO** pass (`LR = 5e-6`) on verified repair pairs & multi-turn traceback traces
+- [ ] **6.4** *(Colab CPU → **L4 24GB**, ~1.5–2 hrs)* **Lossless BF16 Merge, Imatrix + `q4_0`-PLE GGUF Export & Clean Held-Out Eval:**
+  - [ ] Merge LoRA + router deltas cleanly into original BF16 `PQEP50` → convert to BF16 GGUF → generate coding **imatrix** → quantize `Q4_K_M`, `Q5_K_M`, `Q6_K`, `Q8_0` with **`--tensor-type per_layer_token_embd=q4_0`** (exact `11.52 GB` PLE, zero fallback)
+  - [ ] Run held-out **EvalPlus (`HumanEval+`, `MBPP+`) + 23-check 128K BIM + `LiveCodeBench`** comparing **Zero-Shot `PQEP50` → Round 1 SFT → Round 2 Verify-Correct + Imatrix**
+  - [ ] Publish **`brijksharma/Qwen4-35B-A3B-Coding-PQEP50-v2-GGUF`**, log full Stage 6 results in `docs/journal.md`, and push to GitHub
