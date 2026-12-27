@@ -569,6 +569,25 @@ def load_model_for_bf16_healing(
     )
     model.config.use_cache = False
 
+    # CRITICAL: Strip Accelerate offload hooks from `ple_embedding` so Accelerate does NOT try to
+    # onload the 38.15 GiB PLE n-gram table onto GPU 0 during forward! Qwen4's native forward
+    # (`modeling_qwen4_moe.py`) automatically runs CPU lookup via `self.ngram_embedding.weight.device`
+    # and transfers only the tiny looked-up `[B, S, 2048]` activations back to GPU 0!
+    try:
+        from accelerate.hooks import remove_hook_from_module
+
+        for mod_name, mod in model.named_modules():
+            if mod_name.endswith(".ple.ple_embedding"):
+                remove_hook_from_module(mod, recurse=True)
+                # Keep small hashing index buffers on GPU 0, keep huge ngram_embedding table on CPU!
+                for bname, buf in list(mod.named_buffers(recurse=False)):
+                    setattr(mod, bname, buf.to("cuda:0"))
+                if hasattr(mod, "ngram_embedding"):
+                    mod.ngram_embedding.to("cpu")
+                print(f"[Model] Native CPU-PLE lookup enabled for {mod_name} (0 GiB VRAM)", flush=True)
+    except Exception as e:
+        print(f"[Model warn] Could not strip PLE accelerate hook: {e}", flush=True)
+
     # Freeze every base parameter first
     for p in model.parameters():
         p.requires_grad_(False)
