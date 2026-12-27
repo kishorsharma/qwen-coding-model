@@ -59,18 +59,18 @@ Single source of truth for everything completed (`[x]`) and remaining (`[ ]`) in
 ## Stage 6 — `PQEP50-v2`: Pure-BF16 Healing, Execution-Verified "Verify & Correct" Dataset & Imatrix Release
 > Full design spec: [`docs/v2_healing_plan.md`](docs/v2_healing_plan.md). Target base: **`PQEP50`** (`128` experts, `18.92B` GPU backbone = `37.8 GB` BF16; `20.48B` PLE frozen in CPU FP8 RAM).
 
-- [ ] **6.0** *(Colab CPU — 0 GPU credits, ~5 sec)* **v1 HF Cross-Link:** Add `PQEP50`, raw saliency dataset, and GitHub repo links across all 5 existing Hugging Face cards (`REAP50`, `REAP40`, `REAP25`, `PQEP50`, `REAP-Saliency`)
-- [ ] **6.1** *(Colab CPU — 0 GPU credits, ~45–60 min)* **Strict Coding-Only Dataset Filtering & Curation (`~20K–25K` rows):**
-  - [ ] Inspect live schemas of `DSFFGFG456/fable-5-coding-and-debugging-traces` & `r0b0tlab/qwen3.8-max-glm5.2-kimi-k3-distillation` *(drop `open-thoughts/OpenThoughts3-1.2M` to avoid weaker QwQ-32B regression)*
-  - [ ] Write & run `scripts/build_v2_coding_dataset.py`: strict coding/SWE/debugging/tool-use filter (English + code only), Python `ast.parse()` + JSON tool-arg checks, verbosity cap, dedup, **13-gram decontamination** (`HumanEval+`, `MBPP+`, `BIM PROMPT.md`, `LiveCodeBench`), and exact native Qwen4 `<think>`/`<tool_call>` normalization (~50% Fable-5, ~30% filtered `r0b0tlab`, ~20% Qwen4 coding anchor incl. ~25–30% non-thinking mode)
-  - [ ] Manually review random curated samples & save `sft_curated` split to Google Drive + Hugging Face (`brijksharma/Qwen4-Coding-Verified-Dataset`)
+- [x] **6.0** *(Colab CPU — 0 GPU credits, ~5 sec)* **v1 HF Cross-Link:** Added `PQEP50`, raw saliency dataset, and GitHub repo links across all 5 existing Hugging Face cards (`REAP50`, `REAP40`, `REAP25`, `PQEP50`, `REAP-Saliency`)
+- [x] **6.1** *(Colab CPU — 0 GPU credits, finished in ~22s build + 3.8s 8-core validation)* **Strict Coding-Only Dataset Filtering & Curation (`17,042` rows, `34,782` turns, `23.83M` est. tokens):**
+  - [x] Inspected live schemas of `DSFFGFG456/fable-5-coding-and-debugging-traces` & `r0b0tlab/qwen3.8-max-glm5.2-kimi-k3-distillation` *(dropped `open-thoughts/OpenThoughts3-1.2M` to avoid weaker QwQ-32B regression)*
+  - [x] Built & ran [`scripts/build_v2_coding_dataset.py`](scripts/build_v2_coding_dataset.py): stripped `47,653 / 64,695` (`73.7%`) non-coding, prefix-step, fictional-tool (`1,397` Fable-5 + `1,603` non-dev `agent_tool`), benchmark-contaminated (`277` explicit + `144` 13-gram leaks), and broken-AST (`292`) rows → **`16,530` train + `512` val** (`69.4%` thinking / `30.6%` non-thinking; `0` non-coding tools; **`17,042/17,042` 100% pass** on Qwen4 `chat_template.jinja`)
+  - [x] Spot-checked all 4 slices & published Zstd Parquet (`22.55 MB`) + `curation_stats.json` to Google Drive + Hugging Face ([`brijksharma/Qwen4-Coding-Verified-Dataset`](https://huggingface.co/datasets/brijksharma/Qwen4-Coding-Verified-Dataset), commit `6ce6a379`) and saved [`results/v2_curation_stats.json`](results/v2_curation_stats.json)
 - [ ] **6.2** *(Colab **G4 96GB** or **H100 80GB**, ~2.5–4 hrs)* **Round 1 Pure-BF16 LoRA Healing SFT on `PQEP50`:**
-  - [ ] Keep `20.48B` PLE 100% frozen in CPU FP8 RAM (`0 GB` VRAM)
+  - [ ] Keep `20.48B` PLE 100% frozen in CPU FP8 RAM (`0 GB` VRAM); pre-tokenize & sequence-pack in parallel (`num_proc=os.cpu_count()`, `dataloader_num_workers=os.cpu_count()`)
   - [ ] Run 10-step smoke verification (VRAM, gradients, assistant-only loss masking) before full launch
   - [ ] Train BF16 LoRA (`r=32, α=64`) on Attention/DeltaNet + Shared Expert + Routed Experts + **unfrozen MoE router gates (`mlp.gate`, 21M params)**, cosine LR `1.5e-5`, 1–2 epochs, eval checkpoints every 250 steps
 - [ ] **6.3** *(Colab **G4 96GB** or **H100 80GB**, ~2.5–3 hrs)* **Rigorous "Verify & Correct" Loop + Saved Refined Dataset + Round 2 RFT & DPO:**
   - [ ] Generate outputs from Round-1 `PQEP50-SFT` on **2,000–3,000 held-out non-benchmark unit-tested coding/debugging tasks** using batched `llama-server --parallel 8`
-  - [ ] Auto-verify every output in a real Python/`pytest` + JSON-schema sandbox; feed exact tracebacks/test failures back on failed tasks to generate **100%-passing verified repairs**
+  - [ ] Auto-verify every output in parallel across all CPU cores (`ProcessPoolExecutor(max_workers=os.cpu_count())`) in a real Python/`pytest` + JSON-schema sandbox; feed exact tracebacks/test failures back on failed tasks to generate **100%-passing verified repairs**
   - [ ] Save & publish `verified_rft` + `verify_correct_pairs` `(prompt, tests, rejected_attempt, execution_feedback, chosen_verified_solution, repair_trajectory)` to **`brijksharma/Qwen4-Coding-Verified-Dataset`** on Hugging Face Hub
   - [ ] Run short **Round 2 RFT + DPO** pass (`LR = 5e-6`) on verified repair pairs & multi-turn traceback traces
 - [ ] **6.4** *(Colab CPU → **L4 24GB**, ~1.5–2 hrs)* **Lossless BF16 Merge, Imatrix + `q4_0`-PLE GGUF Export & Clean Held-Out Eval:**

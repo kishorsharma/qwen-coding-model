@@ -1,0 +1,64 @@
+{
+  "elapsed_seconds": 22.3,
+  "total_curated": 17042,
+  "train_count": 16530,
+  "val_count": 512,
+  "total_assistant_turns": 34782,
+  "est_total_tokens": 23833093,
+  "by_domain": {
+    "code": 12090,
+    "agent_tool": 3465,
+    "agent_debugging": 887,
+    "executable_code": 430,
+    "verified_analysis_code_review": 130,
+    "executed_tool_recovery": 40
+  },
+  "by_teacher": {
+    "qwen3.8-max-preview": 12260,
+    "glm-5.2": 3310,
+    "claude-fable-5": 887,
+    "kimi-code/k3": 585
+  },
+  "by_thinking_mode": {
+    "on": 11833,
+    "off": 5209
+  },
+  "by_source_dataset": {
+    "r0b0tlab/qwen3.8-max-glm5.2-kimi-k3-distillation": 16155,
+    "DSFFGFG456/fable-5-coding-and-debugging-traces": 887
+  },
+  "verified_upstream_count": 4267,
+  "jinja_template_validation": {
+    "template": "Qwen/Qwen4-35B-A3B/tokenizer-compat/chat_template.jinja",
+    "validated_rows": 17042,
+    "passed_rows": 17042,
+    "errors": 0,
+    "suspicious_non_coding_tools": 0
+  },
+  "filter_stats": {
+    "fable_dropped_bad_python_ast": 2,
+    "fable_dropped_malformed_msg": 1,
+    "fable_dropped_non_code_lang": 1397,
+    "fable_dropped_prefix_step": 10110,
+    "fable_dropped_too_long": 93,
+    "fable_kept": 887,
+    "fable_raw_step_rows": 12490,
+    "r0b0t_converted_non_thinking": 2969,
+    "r0b0t_dropped_bad_python_ast": 290,
+    "r0b0t_dropped_benchmark_source": 277,
+    "r0b0t_dropped_contaminated": 144,
+    "r0b0t_dropped_dup_cluster": 119,
+    "r0b0t_dropped_low_format_score": 55,
+    "r0b0t_dropped_non_coding_domain": 33501,
+    "r0b0t_dropped_non_dev_agent_tool": 1603,
+    "r0b0t_dropped_ramble": 12,
+    "r0b0t_dropped_too_long": 49,
+    "r0b0t_kept": 16155,
+    "r0b0t_kept_agent_tool": 3465,
+    "r0b0t_kept_code": 12090,
+    "r0b0t_kept_executable_code": 430,
+    "r0b0t_kept_executed_tool_recovery": 40,
+    "r0b0t_kept_verified_analysis_code_review": 130,
+    "r0b0t_raw_rows": 52205
+  }
+}
