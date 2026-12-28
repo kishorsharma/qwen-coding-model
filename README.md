@@ -20,19 +20,22 @@ Both tracks share the **exact same deterministic coding calibration dataset**, s
   1. **Reality Check #1 (Depth Drift):** Layer-by-layer Spearman rank correlation & Top-128 expert overlap comparing `IQ1`/`IQ2` and `INT4/NF4` against ground-truth `FP8` saliency across Layers 0 → 39.
   2. **Reality Check #2 (Dead Experts vs. Saliency & Progressive Pruning):** Does conservative 25% pruning at `IQ1`/`IQ2` followed by 50% pruning at `Q4` match direct one-shot `FP8` REAP50?
 
-## Published Models & Dataset (Hugging Face Hub)
+## Published Models & Datasets (Hugging Face Hub)
 
-All models are sliced directly from original unquantized **BF16** [`Qwen/Qwen4-35B-A3B`](https://huggingface.co/Qwen/Qwen4-35B-A3B) (vision & MTP stripped, **zero fine-tuning, zero imatrix**). Always pass `-ot per_layer_token_embd=CPU --load-mode mmap --lazy-mode on` in `llama.cpp` so the 20.48B PLE n-gram table stays off GPU VRAM.
+Always pass `-ot per_layer_token_embd=CPU --load-mode mmap --lazy-mode on` in `llama.cpp` so Qwen4's 20.48B PLE n-gram table stays off GPU VRAM (`11.52 GB` in `PQEP50-v3` with exact `q4_0`-PLE).
 
-| Artifact | Method / Experts | Measured GPU VRAM | Headline Result (`NVIDIA L4`) |
+| Artifact | Method / Experts | Measured GPU VRAM | Headline Result |
 | :--- | :--- | :---: | :--- |
-| **[`Qwen4-35B-A3B-Coding-PQEP50-GGUF`](https://huggingface.co/brijksharma/Qwen4-35B-A3B-Coding-PQEP50-GGUF)** | **Track B 2-Step Progressive** (`128` exp, -50%) | **13.09 GiB** (`Q5_K_M`) | **`90.2%` HE / `72.0%` MBPP+** — beats 1-shot FP8 `REAP50` on all 4 metrics & beats `UD-IQ2_XS` by **`+4.3%`** on `MBPP+` (`-29.5%` tokens)! |
-| **[`Qwen4-35B-A3B-Coding-REAP25-GGUF`](https://huggingface.co/brijksharma/Qwen4-35B-A3B-Coding-REAP25-GGUF)** | Track A 1-Shot FP8 (`192` exp, -25%) | **18.43 GiB** (`Q5_K_M`) | **`92.1%` HE / `73.5%` MBPP+ (#1 overall!)** / **`21/23` BIM (7.2m)** — beats `UD-Q3_K_XL` at 24 GB & faster (`51.7` tok/s)! |
-| **[`Qwen4-35B-A3B-Coding-REAP40-GGUF`](https://huggingface.co/brijksharma/Qwen4-35B-A3B-Coding-REAP40-GGUF)** | Track A 1-Shot FP8 (`154` exp, -40%) | **17.42 GiB** (`Q6_K`) | **`91.5%` HE / `73.0%` MBPP+** — smallest 24 GB contender with **`-31%`** fewer MBPP tokens (`249.9` avg)! |
-| **[`Qwen4-35B-A3B-Coding-REAP50-GGUF`](https://huggingface.co/brijksharma/Qwen4-35B-A3B-Coding-REAP50-GGUF)** | Track A 1-Shot FP8 (`128` exp, -50%) | **13.09 GiB** (`Q5_K_M`) / **21.99 GiB @ 1M ctx!** | **`70.6%` MBPP+ / `20/23` BIM** — fits **full 1M context on a single 24 GB GPU** (`+27%` faster than `UD-IQ2_XS`)! |
+| **[`Qwen4-35B-A3B-Coding-PQEP50-v3-GGUF`](https://huggingface.co/brijksharma/Qwen4-35B-A3B-Coding-PQEP50-v3-GGUF)** *(Flagship!)* | **Pure-BF16 Healed + Verify/Correct DPO + STaR Hard-380 Cured + Coding Imatrix** (`128` exp, -50%) | **13.09 GiB** (`Q5_K_M`, `25.08 GB` disk w/ `q4_0`-PLE) | **`93.9%` HE (#1!) / `89.6%` HE+ (#1!) / `73.3%` MBPP+ / `82.0%` BFCL v3 / `20/23` BIM (5.8m)** — **beats Unpruned 256-expert `UD-Q5_K_XL` (`~28 GiB`) by `+2.4%` HE, `+2.4%` HE+, and `+3.2%` MBPP+** at half the experts & half the VRAM! |
+| **[`Qwen4-35B-A3B-Coding-PQEP50-v2-GGUF`](https://huggingface.co/brijksharma/Qwen4-35B-A3B-Coding-PQEP50-v2-GGUF)** | Pure-BF16 Healed + Round-2 DPO + Coding Imatrix (`128` exp, -50%) | **13.09 GiB** (`Q5_K_M`) | **`92.7%` HE / `87.8%` HE+ / `72.8%` MBPP+** (`-56–60%` fewer tokens vs. v1) |
+| **[`Qwen4-Coding-Verified-Dataset`](https://huggingface.co/datasets/brijksharma/Qwen4-Coding-Verified-Dataset)** | **4-Split Execution-Verified Coding & Agentic Dataset** | — | `sft_curated` (`25,736` rows across 12 frontier repos) + `verified_rft` (`1,620`) + `verify_correct_pairs` (`546`) + `hard_380_cured` (`184` STaR + repair pairs) |
+| **[`Qwen4-35B-A3B-Coding-PQEP50-GGUF`](https://huggingface.co/brijksharma/Qwen4-35B-A3B-Coding-PQEP50-GGUF)** | **Track B Zero-Shot 2-Step Progressive** (`128` exp, -50%) | **13.09 GiB** (`Q5_K_M`) | **`90.2%` HE / `72.0%` MBPP+** — beats 1-shot FP8 `REAP50` on all 4 metrics & beats `UD-IQ2_XS` by **`+4.3%`** on `MBPP+` |
+| **[`Qwen4-35B-A3B-Coding-REAP25-GGUF`](https://huggingface.co/brijksharma/Qwen4-35B-A3B-Coding-REAP25-GGUF)** | Track A Zero-Shot 1-Shot FP8 (`192` exp, -25%) | **18.43 GiB** (`Q5_K_M`) | **`92.1%` HE / `73.5%` MBPP+ / `21/23` BIM (7.2m)** — beats `UD-Q3_K_XL` at 24 GB |
+| **[`Qwen4-35B-A3B-Coding-REAP40-GGUF`](https://huggingface.co/brijksharma/Qwen4-35B-A3B-Coding-REAP40-GGUF)** | Track A Zero-Shot 1-Shot FP8 (`154` exp, -40%) | **17.42 GiB** (`Q6_K`) | **`91.5%` HE / `73.0%` MBPP+** — smallest 24 GB zero-shot contender |
+| **[`Qwen4-35B-A3B-Coding-REAP50-GGUF`](https://huggingface.co/brijksharma/Qwen4-35B-A3B-Coding-REAP50-GGUF)** | Track A Zero-Shot 1-Shot FP8 (`128` exp, -50%) | **13.09 GiB** (`Q5_K_M`) / **21.99 GiB @ 1M ctx!** | **`70.6%` MBPP+ / `20/23` BIM** — fits **full 1M context on a single 24 GB GPU** |
 | **[`Qwen4-35B-A3B-Coding-REAP-Saliency`](https://huggingface.co/datasets/brijksharma/Qwen4-35B-A3B-Coding-REAP-Saliency)** | Raw `40×256` Saliency & PQEP Dataset | — | Full FP8 (`24,576` samples), `sim4bit`/`sim2bit`/`sim1.5bit`/`pqep50` JSONs, reports, CSVs & 4 figures |
 
-Full 7-contender Iso-VRAM & 23-check BIM tables: [`results/iso_vram_showdown.md`](results/iso_vram_showdown.md) | Complete lab journal: [`docs/journal.md`](docs/journal.md).
+Full Iso-VRAM, Iso-Precision (`Q5` vs `Q5`), and 5-suite benchmark tables: [`results/iso_vram_showdown.md`](results/iso_vram_showdown.md) | Complete lab journal: [`docs/journal.md`](docs/journal.md).
 
 ## Learning & Execution Roadmap
 
@@ -42,7 +45,8 @@ Full 7-contender Iso-VRAM & 23-check BIM tables: [`results/iso_vram_showdown.md`
 | **Stage 2** | **Calibration Mix & Dry-Run Toolkit** — dataset + REAP/PQEP code | 0 credits (Local CPU) | ✅ Complete |
 | **Stage 3** | **Track A + Track B Profiling** — FP8 ground truth vs. `sim4bit`/`sim2bit`/`sim1.5bit` | Colab A100 | ✅ Complete |
 | **Stage 4** | **Pruning Frontier (`25/40/50%`), Track B `PQEP50` & 7-Contender Evals** | Colab CPU + L4 | ✅ Complete |
-| **Stage 5** | **Public Release** — 4 dedicated HF model repos + `40×256` saliency dataset + journal | 0 credits | ✅ Complete *(LoRA healing optional)* |
+| **Stage 5** | **v1 Public Release** — 4 dedicated HF repos + `40×256` saliency dataset + journal | 0 credits | ✅ Complete |
+| **Stage 6** | **`PQEP50-v2` & `PQEP50-v3` Pure-BF16 Healing, Verify & Correct DPO, STaR Hard-380 Cure & Full 5-Suite + Iso-Precision Benchmarks** | Colab G4 96GB | ✅ Complete |
 
 ## Project Structure
 

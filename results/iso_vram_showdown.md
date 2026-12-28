@@ -62,3 +62,29 @@ Evaluated using the exact verbatim `PROMPT.md` inside isolated workspaces (`.ven
 | `Qwen4-Unpruned` (`UD-Q3_K_XL`, 3-bit) | 19.72 GiB | 21.59 GiB | **OOM** | **OOM** |
 | **`Qwen4-REAP50` (`Q8_0`, 8-bit)** | **20.68 GiB** | OOM | OOM | OOM |
 | `Qwen4-Unpruned` (`UD-Q4_K_M`, 4-bit) | **OOM** *(23.66 GB weights)* | **OOM** | **OOM** | **OOM** |
+
+---
+
+## 6. Stage 6 Finale — Pure-BF16 Healed `PQEP50-v2` & STaR-Cured `PQEP50-v3` vs. Iso-Precision Unpruned `UD-Q5_K_XL` Ceiling
+
+Executed on `NVIDIA RTX PRO 6000 Blackwell` (G4) under identical greedy non-thinking `EvalPlus` flags (`--reasoning-format deepseek --reasoning-budget 0`, `temperature=0.0`, `16,384` ctx/slot):
+
+| Contender | Tier | Experts | Disk Size | GPU VRAM (16K) | **HumanEval** | **HumanEval+** | HE Tok | **MBPP** | **MBPP+** | MBPP Tok |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | ---: | :---: | :---: | ---: |
+| **`Qwen4-PQEP50-v3` (`Q5_K_M`, STaR Hard-380 Cured!)** | **16 GB** | **128 (-50%)** | **25.08 GB** | **`13.09 GiB`** | **`93.9%` (#1!)** | **`89.6%` (#1!)** | **`26,320`** | `85.4%` | **`73.3%`** | **`47,294`** |
+| **`Qwen4-PQEP50-v2` (`Q5_K_M`, Round-2 DPO)** | **16 GB** | **128 (-50%)** | **25.08 GB** | **`13.09 GiB`** | `92.7%` | `87.8%` | `27,471` | `85.2%` | `72.8%` | `47,919` |
+| `Qwen4-PQEP50-v1` (`Q5_K_M`, Zero-Shot) | 16 GB | 128 (-50%) | 27.64 GB | `13.09 GiB` | `90.2%` | `85.4%` | `62,937` | `84.9%` | `72.0%` | `120,218` |
+| `Qwen4-Unpruned` (`UD-Q5_K_XL`, **Iso-Precision `Q5` Ceiling**) | **32+ GB** | **256 (0%)** | `43.20 GB` | **`~28.0 GiB`** *(OOMs 24 GB!)* | `91.5%` | `87.2%` | `29,494` | **`87.6%`** | **`70.1%`** | `59,603` |
+
+> **Iso-Precision (`Q5` vs. `Q5`) Breakthrough:** With **50% of routed experts deleted** and **half the GPU VRAM (`13.09 GiB` vs. `~28.0 GiB`)**, **`PQEP50-v3-Q5_K_M` beats Unpruned 256-expert `UD-Q5_K_XL`** by **`+2.4%` on `HumanEval`**, **`+2.4%` on `HumanEval+`**, and **`+3.2%` on hardened `MBPP+`**, while using **`-10.8%` fewer HE tokens** and **`-20.7%` fewer MBPP tokens**!
+
+## 7. Stage 6.6 Full 5-Suite Publication Benchmark (`PQEP50-v3-Q5_K_M`)
+
+| Suite | Benchmark Setting | **`PQEP50-v3-Q5_K_M` Score** | Notes |
+| :--- | :--- | :--- | :--- |
+| **EvalPlus (`HumanEval` / `HumanEval+`)** | 164 tasks, greedy non-thinking | **`93.9%` / `89.6%`** | **#1 overall** (`+2.4%` / `+2.4%` over Unpruned `UD-Q5_K_XL`) |
+| **EvalPlus (`MBPP` / `MBPP+`)** | 378 tasks, greedy non-thinking | **`85.4%` / `73.3%`** | **`+3.2%`** over `UD-Q5_K_XL`, **`+5.6%`** over `UD-IQ2_XS`, tied `UD-Q3_K_XL` |
+| **BFCL v3 (AST Tool Use)** | 1,240 tasks (`--jinja` native tools) | **`82.02%` (`1,017/1,240`)** | `simple 92.3%`, `multiple 91.5%`, `parallel 86.0%`, `parallel_mult 76.0%`, `irrelevance 58.8%` |
+| **23-Check 128K BIM** | Autonomous multi-file SWE, Thinking ON | **`20 / 23` (`87.0%`)** | **`5.84 min`** *(fastest BIM run ever!)*, `README.md`, `92/96` self-pytests |
+| **LiveCodeBench (`test6`)** | 175 post-cutoff tasks, Thinking ON (`4K` cap) | **`32.0%` (`56/175`)** | **`Easy 72.1%` (`31/43`)**, **`Medium 38.5%` (`20/52`)**, `Hard 6.3%` (`5/80`) |
+| **BigCodeBench-Hard (`v0.1.4`)** | 148 multi-library tasks, Thinking ON (`temp=0.6`, `2K` budget) | **`27.03%` (`40/148`)** | Non-Thinking greedy: `26.35%` (`39/148`); `EmptyCode` dropped `62 → 1` w/ `temp=0.6` |

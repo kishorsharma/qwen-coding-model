@@ -350,3 +350,29 @@ Every single checkpoint improved monotonically on held-out validation (`0` overf
 ### 4. Stage 6.3a Merge & Stage 6.3b Verify & Correct Kickoff
 - Merged all `250` Linear LoRA + `80` 3D MoE LoRA + `40` router gates cleanly in FP32→BF16 via `scripts/merge_pqep50_bf16.py`, converted with `convert_hf_to_gguf.py --no-mtp`, and quantized `pqep50_sft_q5km.gguf` (`25.08 GB`, `q4_0`-PLE).
 - Launched Stage 6.3b (`verify_and_correct_v2.py`) across `2,000` strictly unseen, double-decontaminated medium/hard Python tasks (`KodCode/KodCode-V1`) using `llama-server --parallel 16 -c 131072 -t 24` (`~800 tok/s` aggregate, `69–70%` GPU util, `21.9 GB` VRAM, `0` truncations) + 48-core `/dev/shm` sandbox, chained automatically into Round-2 Pure-BF16 DPO/RPO (`train_pqep50_r2_dpo.py`) and Stage 6.4 coding-imatrix GGUF release!
+
+---
+
+## Entry 011 — Stage 6 Finale: `PQEP50-v3` Beats Unpruned 256-Expert `UD-Q5_K_XL` at Half the Experts & Half the VRAM (2026-12-28)
+
+### 1. Stage 6.3–6.4 (`PQEP50-v2`): Verify & Correct + Round-2 Pure-BF16 DPO/RPO
+- **Stage 6.3b Sandbox Verify & Correct (`2,000` unseen `KodCode-V1` tasks):** Round 0 passed `1,074/2,000` (`53.7%`); 2 real-traceback repair turns lifted verified pass rate by **`+27.3%`** (`+403` Turn 1, `+143` Turn 2) to **`1,620/2,000` (`81.0%`)**, harvesting `1,620` `verified_rft` trajectories and `546` `(chosen, rejected)` pairs (`270` anti-overthinking `EmptyCode` cures + `160` `AssertionError` cures + `116` API/import/syntax/runtime cures).
+- **Stage 6.3c Round-2 Pure-BF16 DPO/RPO (`35/35` steps, `LR=3e-6`, `beta=0.1`, `rpo_alpha=0.1`):** Converged cleanly (`loss 0.7695 → 0.16–0.30`, `margin -0.059 → +2.9–5.2`, `pref_acc 37.5% → 93.8–100%`).
+- **Stage 6.4 Coding `imatrix` + Exact `q4_0`-PLE GGUF Export:** Calibrated 632-tensor `pqep50_v2_imatrix.dat` (`120` coding chunks). Caught and fixed an upstream `llama.cpp` imatrix dimension mismatch on Qwen4's tiny `64 KB` `[4, 8192]` `blk.1.ple_conv1d.weight` via `--tensor-type ple_conv1d=bf16 --tensor-type per_layer_token_embd=q4_0` (**`0` fallback quantizations** across all 4 tiers!).
+- **`PQEP50-v2-Q5_K_M` Held-Out EvalPlus:** Jumped `4/4` over zero-shot `PQEP50-v1` (`90.2% → 92.7%` HE, `85.4% → 87.8%` HE+, `84.9% → 85.2%` MBPP, `72.0% → 72.8%` MBPP+) while slashing output tokens **`-56.4%` (HE)** and **`-60.1%` (MBPP)**.
+
+### 2. Stage 6.5 (`PQEP50-v3`): Failure-Driven Hard-380 STaR Cure & Go/No-Go Gate
+- **Hard-380 Diagnostic on `PQEP50-v2` (`--max-tokens 6144`, 1 repair turn):** Cured `112/380` (`29.5%`, `52` first-try + `60` repaired), lifting cumulative 2,000-task unseen `KodCode` pass rate from **`81.0% → 86.6%` (`1,732/2,000`)**.
+- **On-Policy STaR Rationalization (`scripts/star_cure_hard380.py`):** Matched `268/268` verified `KodCode-V1` reference solutions for the remaining unsolved tasks, generated concise hint-guided rationalizations on `PQEP50-v2`, re-verified 100% in the 48-core Python sandbox, and stripped all hints — curing **`+134` more tasks** (`10` unassisted + `124` STaR-cured) and publishing **`184` combined pairs** to `hard_380_cured` on `brijksharma/Qwen4-Coding-Verified-Dataset`.
+- **Overlapped CPU BF16 Re-Slicing + Round-3 Micro-DPO + `/dev/shm` RAM-Disk Merge:** Overlapped `prune_qwen4.py` (`11.2 min`, `0%` GPU) during STaR, ran gentle Round-3 Pure-BF16 micro-DPO/RPO (`11/11` steps, `LR=1.5e-6`, `rpo_alpha=0.25`, `loss 0.9995 → 0.356–0.432`, `pref_acc 31.2% → 87.5–93.8%`), and merged `73.4 GiB` in `/dev/shm` RAM-disk.
+- **Step 3 EvalPlus Go/No-Go Gate — PASSED `4 / 4` GREEN:** `PQEP50-v3-Q5_K_M` jumped AGAIN across every metric to **`93.9%` HE (#1!) / `89.6%` HE+ (#1!) / `85.4%` MBPP / `73.3%` MBPP+** (`177.9 tok/s` Smoke `8/8`) and auto-exported all 4 quants (`Q4_K_M`, `Q5_K_M`, `Q6_K`, `Q8_0`) to [`brijksharma/Qwen4-35B-A3B-Coding-PQEP50-v3-GGUF`](https://huggingface.co/brijksharma/Qwen4-35B-A3B-Coding-PQEP50-v3-GGUF).
+
+### 3. Stage 6.6 Full 5-Suite Benchmark + Iso-Precision (`Q5` vs. `Q5`) Ceiling Discovery
+Ran all remaining suites in parallel across 3 `llama-server` ports (`~65 GB / 95.6 GB` VRAM, `/dev/shm` RAM-disk GGUF, `99%` GPU util):
+- **Iso-Precision (`Q5` vs. `Q5`) Ceiling (`unsloth/Qwen4-35B-A3B-GGUF:UD-Q5_K_XL`, 256 experts, `~28 GiB` VRAM):**
+  - Unpruned `UD-Q5_K_XL` scored `91.5%` HE / `87.2%` HE+ / `87.6%` MBPP / `70.1%` MBPP+ (`29,494` HE / `59,603` MBPP tokens).
+  - Our 50%-pruned **`PQEP50-v3-Q5_K_M` (`128` experts, `13.09 GiB` VRAM)** beat unpruned `UD-Q5_K_XL` by **`+2.4%` HE**, **`+2.4%` HE+**, and **`+3.2%` MBPP+** while cutting MBPP output tokens by **`-20.7%`** and cutting VRAM in **HALF**!
+- **BFCL v3 (`1,240` tasks, native `--jinja` tools):** **`82.02%`** (`1,017/1,240` — `simple 92.3%`, `multiple 91.5%`, `parallel 86.0%`, `parallel_mult 76.0%`, `irrelevance 58.8%`).
+- **23-Check 128K BIM (Thinking ON):** **`20 / 23` (`87.0%`)** in **`5.84 min`** (fastest BIM build of the entire study; `README.md` + `92/96` self-pytests).
+- **LiveCodeBench (`test6`, `175` post-cutoff competitive tasks, Thinking ON `4K` cap):** **`32.0%`** (`56/175` — **`Easy 72.1%`**, **`Medium 38.5%`**, `Hard 6.3%`).
+- **BigCodeBench-Hard (`v0.1.4`, `148` tasks):** **`27.03%`** (`40/148` pass@1 with Thinking ON `temp=0.6`, `--reasoning-budget 2048`, `1` EmptyCode; `26.35%` / `39/148` Non-Thinking greedy). Note: running Qwen4 Thinking ON at greedy `temp=0.0` caused `62` `<think>` repetition timeouts (`18.24%`), confirming Qwen's official `temp=0.6` sampling guidance for Thinking mode!
