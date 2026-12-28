@@ -43,11 +43,11 @@ def render_dataset_card(
     non_think_pct = round(100.0 * think_off / max(total, 1), 1)
 
     has_vc = vc_stats is not None
-    rft_n = int(vc_stats.get("verified_rft_count", 0)) if vc_stats else 0
-    pairs_n = int(vc_stats.get("repair_pairs_count", 0)) if vc_stats else 0
-    tasks_attempted = int(vc_stats.get("tasks_attempted", 0)) if vc_stats else 0
-    r0_pass = int(vc_stats.get("round0_passed", 0)) if vc_stats else 0
-    repaired_n = int(vc_stats.get("repaired_passed", 0)) if vc_stats else 0
+    rft_n = int(vc_stats.get("verified_rft_count", vc_stats.get("total_passed", 0))) if vc_stats else 0
+    pairs_n = int(vc_stats.get("repair_pairs_count", vc_stats.get("repaired_to_pass", 0))) if vc_stats else 0
+    tasks_attempted = int(vc_stats.get("tasks_attempted", vc_stats.get("total_tasks", 0))) if vc_stats else 0
+    r0_pass = int(vc_stats.get("round0_passed", vc_stats.get("first_try_passed", 0))) if vc_stats else 0
+    repaired_n = int(vc_stats.get("repaired_passed", vc_stats.get("repaired_to_pass", 0))) if vc_stats else 0
 
     configs_yaml = [
         "configs:",
@@ -186,11 +186,14 @@ def render_model_card(
 
     vc_line = ""
     if vc_stats:
+        tasks_n = int(vc_stats.get("tasks_attempted", vc_stats.get("total_tasks", 2000)))
+        rft_n = int(vc_stats.get("verified_rft_count", vc_stats.get("total_passed", 0)))
+        pairs_n = int(vc_stats.get("repair_pairs_count", vc_stats.get("repaired_to_pass", 0)))
         vc_line = (
             f"  - **Stage 6.3 Execution-Verified Verify & Correct + Round-2 DPO/RPO:** "
-            f"`{vc_stats.get('tasks_attempted', 2000):,}` unseen Python tasks verified in an isolated 48-core sandbox "
-            f"→ `{vc_stats.get('verified_rft_count', 0):,}` passing trajectories & "
-            f"`{vc_stats.get('repair_pairs_count', 0):,}` verified `(chosen, rejected)` traceback-repair pairs "
+            f"`{tasks_n:,}` unseen Python tasks verified in an isolated 48-core sandbox "
+            f"→ `{rft_n:,}` passing trajectories & "
+            f"`{pairs_n:,}` verified `(chosen, rejected)` traceback-repair pairs "
             f"used for Round-2 Pure-BF16 DPO + RPO refinement.\n"
         )
 
