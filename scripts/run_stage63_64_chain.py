@@ -49,6 +49,21 @@ def run_cmd(cmd: List[str], env: Optional[dict] = None, cwd: Optional[str] = Non
 
 
 def pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    stat_path = Path(f"/proc/{pid}/stat")
+    if stat_path.exists():
+        try:
+            txt = stat_path.read_text(encoding="utf-8", errors="ignore")
+            # Format: `pid (comm) state ...` — 'Z' (zombie) or 'X' (dead) means process has exited!
+            rparen = txt.rfind(")")
+            if rparen != -1:
+                state = txt[rparen + 2 : rparen + 3]
+                if state in ("Z", "X"):
+                    return False
+                return True
+        except Exception:
+            pass
     try:
         os.kill(pid, 0)
         return True
@@ -57,11 +72,12 @@ def pid_alive(pid: int) -> bool:
 
 
 def wait_for_stage62(s62_pid: int, sft_out_dir: Path) -> Path:
-    log(f"Watching Stage 6.2 PID={s62_pid} (polling every 30s, 0% GPU)...")
-    while pid_alive(s62_pid):
-        time.sleep(30)
-    log(f"Stage 6.2 PID={s62_pid} has exited! Waiting 10s for GPU/Drive flush...")
-    time.sleep(10)
+    if s62_pid > 0:
+        log(f"Watching Stage 6.2 PID={s62_pid} (polling every 30s, 0% GPU)...")
+        while pid_alive(s62_pid) and not (sft_out_dir / "final" / "healing_manifest.json").exists():
+            time.sleep(30)
+        log(f"Stage 6.2 PID={s62_pid} finished (or final/ manifest detected)! Waiting 10s for flush...")
+        time.sleep(10)
 
     # Prefer `final/`, else newest saved checkpoint
     candidates = [sft_out_dir / "final"]
