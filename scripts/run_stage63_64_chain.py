@@ -318,7 +318,10 @@ def main() -> None:
     sft_bf16_gguf = Path("/content/pqep50_sft_bf16.gguf")
     sft_q5_gguf = Path("/content/pqep50_sft_q5km.gguf")
 
-    if sft_q5_gguf.exists() and sft_q5_gguf.stat().st_size > 10_000_000_000:
+    vc_stats_file = vc_out_dir / "verify_correct_stats.json"
+    if vc_stats_file.exists() and (vc_out_dir / "verify_correct_pairs.jsonl").exists():
+        log("Stage 6.3a skipped (Stage 6.3b Verify & Correct already complete).")
+    elif sft_q5_gguf.exists() and sft_q5_gguf.stat().st_size > 10_000_000_000:
         log(f"Stage 6.3a already complete (reusing {sft_q5_gguf}: {sft_q5_gguf.stat().st_size / 1e9:.2f} GB)")
     else:
         if (sft_merged_dir / "merge_manifest.json").exists():
@@ -429,7 +432,10 @@ def main() -> None:
     log(f"=== STAGE 6.3c: Found {n_pairs:,} verified (chosen, rejected) repair pairs ===")
 
     final_ckpt = sft_ckpt
-    if n_pairs >= 20:
+    if (dpo_out_dir / "final_dpo" / "healing_manifest.json").exists():
+        final_ckpt = dpo_out_dir / "final_dpo"
+        log(f"Stage 6.3c ALREADY COMPLETE (reusing {final_ckpt})")
+    elif n_pairs >= 20:
         run_cmd(
             [
                 sys.executable, "-u", str(SCRIPTS_DIR / "train_pqep50_r2_dpo.py"),
@@ -466,56 +472,67 @@ def main() -> None:
     # Remove Round-1 temporary Q5 GGUF so /content has maximum free disk
     sft_q5_gguf.unlink(missing_ok=True)
 
-    run_cmd(
-        [
-            sys.executable, "-u", str(SCRIPTS_DIR / "merge_pqep50_bf16.py"),
-            "--base-dir", str(base_pqep50),
-            "--ckpt-dir", str(final_ckpt),
-            "--out-dir", str(final_merged_dir),
-        ],
-        env=env,
-    )
-    # Free base_pqep50 (73.4 GiB) now that final_merged_dir is written & verified!
-    shutil.rmtree(base_pqep50, ignore_errors=True)
+    if final_bf16_gguf.exists() and final_bf16_gguf.stat().st_size > 50_000_000_000:
+        log(f"Reusing existing final BF16 GGUF: {final_bf16_gguf} ({final_bf16_gguf.stat().st_size / 1e9:.2f} GB)")
+    else:
+        run_cmd(
+            [
+                sys.executable, "-u", str(SCRIPTS_DIR / "merge_pqep50_bf16.py"),
+                "--base-dir", str(base_pqep50),
+                "--ckpt-dir", str(final_ckpt),
+                "--out-dir", str(final_merged_dir),
+            ],
+            env=env,
+        )
+        # Free base_pqep50 (73.4 GiB) now that final_merged_dir is written & verified!
+        shutil.rmtree(base_pqep50, ignore_errors=True)
 
-    run_cmd(
-        [
-            sys.executable, str(LLAMA_DIR / "convert_hf_to_gguf.py"),
-            str(final_merged_dir),
-            "--outfile", str(final_bf16_gguf),
-            "--outtype", "bf16",
-            "--no-mtp",
-        ],
-        env=env,
-    )
-    # Free final_merged_dir (73.4 GiB) now that BF16 GGUF exists!
-    shutil.rmtree(final_merged_dir, ignore_errors=True)
+        run_cmd(
+            [
+                sys.executable, str(LLAMA_DIR / "convert_hf_to_gguf.py"),
+                str(final_merged_dir),
+                "--outfile", str(final_bf16_gguf),
+                "--outtype", "bf16",
+                "--no-mtp",
+            ],
+            env=env,
+        )
+        # Free final_merged_dir (73.4 GiB) now that BF16 GGUF exists!
+        shutil.rmtree(final_merged_dir, ignore_errors=True)
 
-    # Build coding imatrix on G4 GPU!
-    build_coding_imatrix_text(val_jsonl, imatrix_calib, max_chars=450000)
-    run_cmd(
-        [
-            str(LLAMA_BIN / "llama-imatrix"),
-            "-m", str(final_bf16_gguf),
-            "-f", str(imatrix_calib),
-            "-o", str(imatrix_dat),
-            "-ngl", "99",
-            "-ot", "per_layer_token_embd=CPU",
-            "--chunks", "120",
-            "-c", "512",
-            "-t", "16",
-        ],
-        env=env,
-    )
+    # Build coding imatrix on G4 GPU (reuse if already computed!)
+    if imatrix_dat.exists() and imatrix_dat.stat().st_size > 100_000_000:
+        log(f"Reusing existing coding imatrix: {imatrix_dat} ({imatrix_dat.stat().st_size / 1e6:.1f} MB)")
+    else:
+        build_coding_imatrix_text(val_jsonl, imatrix_calib, max_chars=450000)
+        run_cmd(
+            [
+                str(LLAMA_BIN / "llama-imatrix"),
+                "-m", str(final_bf16_gguf),
+                "-f", str(imatrix_calib),
+                "-o", str(imatrix_dat),
+                "-ngl", "99",
+                "-ot", "per_layer_token_embd=CPU",
+                "--chunks", "120",
+                "-c", "512",
+                "-t", "16",
+            ],
+            env=env,
+        )
 
-    # Quantize all 4 tiers with coding imatrix + exact q4_0 PLE (11.52 GB PLE, 0 fallback!)
+    # Quantize all 4 tiers with coding imatrix + exact q4_0 PLE (11.52 GB PLE) + bf16 ple_conv1d (64 KB)
     for qtype in ("Q4_K_M", "Q5_K_M", "Q6_K", "Q8_0"):
         out_gguf = gguf_out_dir / f"Qwen4-35B-A3B-Coding-PQEP50-v2-{qtype}.gguf"
+        if out_gguf.exists() and out_gguf.stat().st_size > 18_000_000_000:
+            log(f"Reusing existing quantized GGUF: {out_gguf.name} ({out_gguf.stat().st_size / 1e9:.2f} GB)")
+            continue
+        out_gguf.unlink(missing_ok=True)
         run_cmd(
             [
                 str(LLAMA_BIN / "llama-quantize"),
                 "--imatrix", str(imatrix_dat),
                 "--tensor-type", "per_layer_token_embd=q4_0",
+                "--tensor-type", "ple_conv1d=bf16",
                 str(final_bf16_gguf),
                 str(out_gguf),
                 qtype,
