@@ -316,40 +316,48 @@ def main() -> None:
     sft_bf16_gguf = Path("/content/pqep50_sft_bf16.gguf")
     sft_q5_gguf = Path("/content/pqep50_sft_q5km.gguf")
 
-    run_cmd(
-        [
-            sys.executable, "-u", str(SCRIPTS_DIR / "merge_pqep50_bf16.py"),
-            "--base-dir", str(base_pqep50),
-            "--ckpt-dir", str(sft_ckpt),
-            "--out-dir", str(sft_merged_dir),
-        ],
-        env=env,
-    )
-    run_cmd(
-        [
-            sys.executable, str(LLAMA_DIR / "convert_hf_to_gguf.py"),
-            str(sft_merged_dir),
-            "--outfile", str(sft_bf16_gguf),
-            "--outtype", "bf16",
-        ],
-        env=env,
-    )
-    # Free 73.4 GiB immediately after BF16 GGUF creation!
-    shutil.rmtree(sft_merged_dir, ignore_errors=True)
+    if sft_q5_gguf.exists() and sft_q5_gguf.stat().st_size > 10_000_000_000:
+        log(f"Stage 6.3a already complete (reusing {sft_q5_gguf}: {sft_q5_gguf.stat().st_size / 1e9:.2f} GB)")
+    else:
+        if (sft_merged_dir / "merge_manifest.json").exists():
+            log(f"Reusing existing verified Round-1 BF16 merge at {sft_merged_dir}")
+        else:
+            run_cmd(
+                [
+                    sys.executable, "-u", str(SCRIPTS_DIR / "merge_pqep50_bf16.py"),
+                    "--base-dir", str(base_pqep50),
+                    "--ckpt-dir", str(sft_ckpt),
+                    "--out-dir", str(sft_merged_dir),
+                ],
+                env=env,
+            )
+        if not (sft_bf16_gguf.exists() and sft_bf16_gguf.stat().st_size > 50_000_000_000):
+            run_cmd(
+                [
+                    sys.executable, str(LLAMA_DIR / "convert_hf_to_gguf.py"),
+                    str(sft_merged_dir),
+                    "--outfile", str(sft_bf16_gguf),
+                    "--outtype", "bf16",
+                    "--no-mtp",
+                ],
+                env=env,
+            )
+        # Free 73.4 GiB immediately after BF16 GGUF creation!
+        shutil.rmtree(sft_merged_dir, ignore_errors=True)
 
-    run_cmd(
-        [
-            str(LLAMA_BIN / "llama-quantize"),
-            "--tensor-type", "per_layer_token_embd=q4_0",
-            str(sft_bf16_gguf),
-            str(sft_q5_gguf),
-            "Q5_K_M",
-            "48",
-        ],
-        env=env,
-    )
-    sft_bf16_gguf.unlink(missing_ok=True)
-    log(f"Stage 6.3a complete: {sft_q5_gguf} ({sft_q5_gguf.stat().st_size / 1e9:.2f} GB)")
+        run_cmd(
+            [
+                str(LLAMA_BIN / "llama-quantize"),
+                "--tensor-type", "per_layer_token_embd=q4_0",
+                str(sft_bf16_gguf),
+                str(sft_q5_gguf),
+                "Q5_K_M",
+                "48",
+            ],
+            env=env,
+        )
+        sft_bf16_gguf.unlink(missing_ok=True)
+        log(f"Stage 6.3a complete: {sft_q5_gguf} ({sft_q5_gguf.stat().st_size / 1e9:.2f} GB)")
 
     # -----------------------------------------------------------------------
     # PHASE 2 (Stage 6.3b): Batched llama-server --parallel 8 + 48-core Verify & Correct
@@ -470,6 +478,7 @@ def main() -> None:
             str(final_merged_dir),
             "--outfile", str(final_bf16_gguf),
             "--outtype", "bf16",
+            "--no-mtp",
         ],
         env=env,
     )
