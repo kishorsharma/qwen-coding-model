@@ -362,60 +362,64 @@ def main() -> None:
         log(f"Stage 6.3a complete: {sft_q5_gguf} ({sft_q5_gguf.stat().st_size / 1e9:.2f} GB)")
 
     # -----------------------------------------------------------------------
-    # PHASE 2 (Stage 6.3b): Batched llama-server --parallel 8 + 48-core Verify & Correct
+    # PHASE 2 (Stage 6.3b): Batched llama-server --parallel 16 + 48-core Verify & Correct
     # -----------------------------------------------------------------------
-    log(f"=== STAGE 6.3b: Launching llama-server --parallel 8 + Verify & Correct ({args.max_vc_tasks} tasks) ===")
-    server_log = DRIVE_ROOT / "results" / "logs" / "stage63_llama_server.log"
-    server_cmd = [
-        str(LLAMA_BIN / "llama-server"),
-        "-m", str(sft_q5_gguf),
-        "-ngl", "99",
-        "-ot", "per_layer_token_embd=CPU",
-        "-c", "131072",
-        "--parallel", "16",
-        "-cb",
-        "-fa", "on",
-        "-t", "24",
-        "--host", "127.0.0.1",
-        "--port", "18080",
-    ]
-    with server_log.open("w") as slf:
-        srv_proc = subprocess.Popen(server_cmd, stdout=slf, stderr=subprocess.STDOUT, start_new_session=True)
-    try:
-        wait_for_server_health("http://127.0.0.1:18080/health", timeout_s=300, proc=srv_proc)
-        run_cmd(
-            [
-                sys.executable, "-u", str(SCRIPTS_DIR / "verify_and_correct_v2.py"),
-                "--tasks-file", str(tasks_file),
-                "--out-dir", str(vc_out_dir),
-                "--endpoint", "http://127.0.0.1:18080/v1",
-                "--model", "pqep50-sft",
-                "--max-tasks", str(args.max_vc_tasks),
-                "--max-repair-turns", "2",
-                "--gen-parallel", "16",
-                "--sandbox-workers", "48",
-                "--max-tokens", "3072",
-                "--skip-decontam",
-            ],
-            env=env,
-        )
-    finally:
-        log(f"Stopping llama-server (PID={srv_proc.pid}) to free GPU VRAM...")
+    vc_stats_file = vc_out_dir / "verify_correct_stats.json"
+    if vc_stats_file.exists() and (vc_out_dir / "verify_correct_pairs.jsonl").exists():
+        log(f"=== STAGE 6.3b ALREADY COMPLETE (reusing {vc_out_dir}) ===")
+    else:
+        log(f"=== STAGE 6.3b: Launching llama-server --parallel 16 + Verify & Correct ({args.max_vc_tasks} tasks) ===")
+        server_log = DRIVE_ROOT / "results" / "logs" / "stage63_llama_server.log"
+        server_cmd = [
+            str(LLAMA_BIN / "llama-server"),
+            "-m", str(sft_q5_gguf),
+            "-ngl", "99",
+            "-ot", "per_layer_token_embd=CPU",
+            "-c", "131072",
+            "--parallel", "16",
+            "-cb",
+            "-fa", "on",
+            "-t", "24",
+            "--host", "127.0.0.1",
+            "--port", "18080",
+        ]
+        with server_log.open("w") as slf:
+            srv_proc = subprocess.Popen(server_cmd, stdout=slf, stderr=subprocess.STDOUT, start_new_session=True)
         try:
-            os.killpg(os.getpgid(srv_proc.pid), signal.SIGTERM)
-        except Exception:
-            srv_proc.terminate()
-        try:
-            srv_proc.wait(timeout=15)
-        except Exception:
-            srv_proc.kill()
-        time.sleep(5)
+            wait_for_server_health("http://127.0.0.1:18080/health", timeout_s=300, proc=srv_proc)
+            run_cmd(
+                [
+                    sys.executable, "-u", str(SCRIPTS_DIR / "verify_and_correct_v2.py"),
+                    "--tasks-file", str(tasks_file),
+                    "--out-dir", str(vc_out_dir),
+                    "--endpoint", "http://127.0.0.1:18080/v1",
+                    "--model", "pqep50-sft",
+                    "--max-tasks", str(args.max_vc_tasks),
+                    "--max-repair-turns", "2",
+                    "--gen-parallel", "16",
+                    "--sandbox-workers", "48",
+                    "--max-tokens", "3072",
+                    "--skip-decontam",
+                ],
+                env=env,
+            )
+        finally:
+            log(f"Stopping llama-server (PID={srv_proc.pid}) to free GPU VRAM...")
+            try:
+                os.killpg(os.getpgid(srv_proc.pid), signal.SIGTERM)
+            except Exception:
+                srv_proc.terminate()
+            try:
+                srv_proc.wait(timeout=15)
+            except Exception:
+                srv_proc.kill()
+            time.sleep(5)
 
-    # Publish Stage 6.3 refined dataset splits immediately to Hugging Face Hub!
-    try:
-        publish_stage63_datasets_to_hf(vc_out_dir, hf_token)
-    except Exception as e:
-        log(f"[HF warn] Stage 6.3 dataset upload failed (files still safe on Drive): {e}")
+        # Publish Stage 6.3 refined dataset splits immediately to Hugging Face Hub!
+        try:
+            publish_stage63_datasets_to_hf(vc_out_dir, hf_token)
+        except Exception as e:
+            log(f"[HF warn] Stage 6.3 dataset upload failed (files still safe on Drive): {e}")
 
     # -----------------------------------------------------------------------
     # PHASE 3 (Stage 6.3c): Round-2 Pure-BF16 DPO/RPO Refinement

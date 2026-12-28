@@ -125,7 +125,7 @@ def load_stage62_checkpoint_for_dpo(
 ) -> nn.Module:
     """Load base BF16 PQEP50 (0-VRAM CPU PLE) + Stage 6.2 PEFT LoRA + FastMoELoRAExperts + routers."""
     from accelerate.hooks import remove_hook_from_module
-    from peft import PeftModel
+    from peft import LoraConfig, get_peft_model, set_peft_model_state_dict
     from safetensors.torch import load_file
     from transformers import AutoConfig, AutoModelForCausalLM
 
@@ -162,18 +162,46 @@ def load_stage62_checkpoint_for_dpo(
     for p in base_model.parameters():
         p.requires_grad_(False)
 
+    # Strip ALL Accelerate dispatch hooks and hf_device_map so PEFT never re-dispatches
+    # `embed_tokens` or other GPU layers to CPU; keep ONLY `ple.ple_embedding.ngram_embedding` on CPU.
+    remove_hook_from_module(base_model, recurse=True)
+    if hasattr(base_model, "hf_device_map"):
+        delattr(base_model, "hf_device_map")
+
     for mod_name, mod in base_model.named_modules():
         if mod_name.endswith(".ple.ple_embedding"):
-            remove_hook_from_module(mod, recurse=True)
             for bname, buf in list(mod.named_buffers(recurse=False)):
                 setattr(mod, bname, buf.to("cuda:0"))
             if hasattr(mod, "ngram_embedding"):
                 mod.ngram_embedding.to("cpu")
 
+    # Sanity check: ensure embed_tokens and lm_head are on CUDA
+    for check_name, check_p in base_model.named_parameters():
+        if ".ple.ple_embedding.ngram_embedding" not in check_name and check_p.device.type != "cuda":
+            raise RuntimeError(f"Unexpected CPU parameter before PEFT load: {check_name} on {check_p.device}")
+
     base_model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
 
-    # 1. Load Stage 6.2 PEFT Linear LoRA (trainable!)
-    model = PeftModel.from_pretrained(base_model, str(sft_ckpt_dir / "peft_adapter"), is_trainable=True)
+    # 1. Load Stage 6.2 PEFT Linear LoRA directly (no accelerate.dispatch_model!)
+    peft_dir = sft_ckpt_dir / "peft_adapter"
+    lora_cfg = LoraConfig.from_pretrained(str(peft_dir))
+    lora_cfg.inference_mode = False
+    model = get_peft_model(base_model, lora_cfg)
+    peft_st = peft_dir / "adapter_model.safetensors"
+    peft_sd = (
+        load_file(str(peft_st), device="cpu")
+        if peft_st.exists()
+        else torch.load(str(peft_dir / "adapter_model.bin"), map_location="cpu", weights_only=True)
+    )
+    set_peft_model_state_dict(model, peft_sd)
+    n_peft_lora = 0
+    for pname, p in model.named_parameters():
+        if "lora_" in pname:
+            if p.device.type != "cuda":
+                p.data = p.data.to(device="cuda:0", dtype=torch.bfloat16)
+            p.requires_grad_(True)
+            n_peft_lora += 1
+    print(f"  Restored {n_peft_lora} PEFT Linear LoRA tensors on cuda:0.", flush=True)
 
     # 2. Load Stage 6.2 FastMoELoRAExperts + unfrozen router gates
     manifest = json.loads((sft_ckpt_dir / "healing_manifest.json").read_text(encoding="utf-8"))
