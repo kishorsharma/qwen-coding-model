@@ -309,3 +309,44 @@ Sliced BF16 `PQEP50` (`128` experts) and quantized `Q5_K_M` (`27.64 GB`, `13.09 
 - **Raw `40×256` Saliency & PQEP Dataset:** [`brijksharma/Qwen4-35B-A3B-Coding-REAP-Saliency`](https://huggingface.co/datasets/brijksharma/Qwen4-35B-A3B-Coding-REAP-Saliency)
 - **Track B Winning 16 GB 2-Step Model:** [`brijksharma/Qwen4-35B-A3B-Coding-PQEP50-GGUF`](https://huggingface.co/brijksharma/Qwen4-35B-A3B-Coding-PQEP50-GGUF)
 - **Track A Pruning Frontier:** [`REAP50`](https://huggingface.co/brijksharma/Qwen4-35B-A3B-Coding-REAP50-GGUF) | [`REAP40`](https://huggingface.co/brijksharma/Qwen4-35B-A3B-Coding-REAP40-GGUF) | [`REAP25`](https://huggingface.co/brijksharma/Qwen4-35B-A3B-Coding-REAP25-GGUF)
+
+---
+
+## Entry 010 — Stage 6.1 (`sft_curated` v3) & Stage 6.2 (Pure-BF16 Blackwell Healing of `PQEP50`) Complete (2026-12-28)
+
+### 1. Stage 6.1 — Frontier 12-Repo Coding & Agentic Dataset Curation (`sft_curated` v3)
+Promoted Stage 5.1 into a full Pure-BF16 healing + execution-verified refinement pipeline (`Stage 6 / PQEP50-v2`). Built an 8-core parallelized curation, AST-validation, and 13-gram benchmark-decontamination pipeline (`scripts/build_v2_coding_dataset.py`) auditing **`283,991` raw rows** across **12 frontier coding & SWE repositories**, stripping **`258,255` (`90.9%`)** noisy, non-coding, truncated, contaminated, or syntactically broken rows:
+- **Published Dataset:** [`brijksharma/Qwen4-Coding-Verified-Dataset`](https://huggingface.co/datasets/brijksharma/Qwen4-Coding-Verified-Dataset) (`108.63 MB` Zstd Parquet, `25,736` rows = `24,967` train + `769` held-out validation, `125,956` assistant turns, `108.95M` est. tokens, `9,567` upstream execution-verified).
+- **Dual-Mode Preservation:** `67.4%` (`17,350`) `<think>` reasoning traces + `32.6%` (`8,386`) fast non-thinking coding traces so both agentic thinking and non-thinking EvalPlus modes improve together.
+- **100% Native Template & Tool Hygiene:** `25,736 / 25,736` rows validated (`0` errors) against `Qwen/Qwen4-35B-A3B`'s official `chat_template.jinja` (`9,353` dev tool-call trajectories, `0` non-coding/fictional tools).
+- **Critical Poison Pills Caught & Removed:**
+  - `MoreThought/Fable-5.1-Max-Reasoning-Filtered-10000x`: skipped `10k/train.jsonl` (`76,721` corrupted `unknown_tool` calls) and stripped `4,980 / 5,000` internal seed-authoring prompts in `5k/train.jsonl`.
+  - `Roman1111111/GPT-5.6-luna-reasoning-102881x`: stripped `90,140` non-coding math/customer-service rows via strict `topic_summary` allowlist.
+  - `r0b0tlab/qwen3.8-max-glm5.2-kimi-k3-distillation`: stripped `33,501` non-coding rows, `1,603` non-dev tool rows, `277` benchmark-source rows, `93` 13-gram matches, and `249` broken Python AST blocks.
+
+### 2. Stage 6.2 — Pure-BF16 Healing (`510.20M` Trainable Params on `NVIDIA RTX PRO 6000 Blackwell`, 95.6 GB VRAM)
+Built `scripts/train_pqep50_bf16.py` specifically engineered for Qwen4's hybrid DeltaNet + 3D-batched MoE + 20.48B PLE architecture (no QLoRA quantization noise, no DeltaNet sequence-packing bleed):
+- **0-VRAM Native CPU PLE:** `config.text_config.ple_layer_ids` is 1-indexed (`[2]`), whereas the real module is 0-indexed (`model.layers.1.ple.ple_embedding`, `38.15 GiB` BF16). Scanning `model.safetensors.index.json` + stripping Accelerate's `_onload_weights` hook via `remove_hook_from_module` kept `ngram_embedding` in host RAM (`176.9 GiB`) with tiny hash buffers on GPU — dropping post-load VRAM from `75.7 GiB → 36.25 GiB`!
+- **6.1× Faster 3D MoE Expert LoRA via Blackwell `torch._grouped_mm`:** Replaced Python per-expert loops (`4,189 ms` / 40 layers) with `FastMoELoRAExperts` using native Blackwell `torch._grouped_mm` (`689 ms` / 40 layers, **0.0 bit-exact gradient difference** across all 4 MoE LoRA matrices).
+- **Masked-Only Chunked `lm_head` Cross-Entropy (`-30 GiB` VRAM):** Avoided materializing `[B, 8192, 248320]` full logits in FP32 by filtering to unmasked assistant tokens (`labels != -100`) and computing `lm_head` CE in 1,024-token chunks — holding peak VRAM flat at **`56.87 GiB / 95.6 GiB`** at `max_seq_len=8192`.
+- **Three Jointly Trained Parameter Groups (`510.20M` total):**
+  1. `250` PEFT Linear LoRA adapters (`r=32, α=64`, `38.34M` params — Attention, DeltaNet SSM projections, Shared Experts)
+  2. `80` 3D Batched MoE Expert LoRA adapters (`r=16, α=32`, `461.37M` params — all 128 surviving routed experts across 40 layers)
+  3. `40` Unfrozen `mlp.gate` router gates (`10.49M` params — re-calibrating post-pruning routing directly in BF16)
+
+### 3. Stage 6.2 Held-Out Validation Loss Curve (`400` Steps · `41.58M` Tokens · Zero Overfitting)
+Completed `400 / 400` optimizer steps (`eff_bsz=32`, unpacked length-bucketed batching, `359.4 min`, `~1,950 tok/s`, cosine LR `5e-5` with 15-step warmup):
+
+| Step | Tokens Seen | Held-Out `val_loss` (`256` samples) | Held-Out Perplexity | Delta vs. Step 0 |
+| :---: | :---: | :---: | :---: | :---: |
+| **Step 0** *(Zero-Shot `PQEP50`)* | `0` | `0.6183` | `1.86` | — |
+| **Step 100** | `~10.4M` | `0.5555` | `1.74` | `-10.2%` |
+| **Step 200** | `~20.8M` | `0.5411` | `1.72` | `-12.5%` |
+| **Step 300** | `~31.2M` | `0.5375` | `1.71` | `-13.1%` |
+| **Step 400 (`final/`)** | **`41.58M`** | **`0.5368`** | **`1.71`** | **`-13.2%` (`-0.0815`)** |
+
+Every single checkpoint improved monotonically on held-out validation (`0` overfitting).
+
+### 4. Stage 6.3a Merge & Stage 6.3b Verify & Correct Kickoff
+- Merged all `250` Linear LoRA + `80` 3D MoE LoRA + `40` router gates cleanly in FP32→BF16 via `scripts/merge_pqep50_bf16.py`, converted with `convert_hf_to_gguf.py --no-mtp`, and quantized `pqep50_sft_q5km.gguf` (`25.08 GB`, `q4_0`-PLE).
+- Launched Stage 6.3b (`verify_and_correct_v2.py`) across `2,000` strictly unseen, double-decontaminated medium/hard Python tasks (`KodCode/KodCode-V1`) using `llama-server --parallel 16 -c 131072 -t 24` (`~800 tok/s` aggregate, `69–70%` GPU util, `21.9 GB` VRAM, `0` truncations) + 48-core `/dev/shm` sandbox, chained automatically into Round-2 Pure-BF16 DPO/RPO (`train_pqep50_r2_dpo.py`) and Stage 6.4 coding-imatrix GGUF release!
