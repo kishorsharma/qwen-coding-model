@@ -94,9 +94,11 @@ def wait_for_stage62(s62_pid: int, sft_out_dir: Path) -> Path:
     raise FileNotFoundError(f"No valid Stage 6.2 checkpoint found in {sft_out_dir}")
 
 
-def wait_for_server_health(url: str, timeout_s: int = 300) -> None:
+def wait_for_server_health(url: str, timeout_s: int = 300, proc: Optional[subprocess.Popen] = None) -> None:
     t0 = time.time()
     while time.time() - t0 < timeout_s:
+        if proc is not None and proc.poll() is not None:
+            raise RuntimeError(f"llama-server exited early with rc={proc.returncode}")
         try:
             with urllib.request.urlopen(url, timeout=5) as r:
                 if r.status == 200:
@@ -369,30 +371,30 @@ def main() -> None:
         "-m", str(sft_q5_gguf),
         "-ngl", "99",
         "-ot", "per_layer_token_embd=CPU",
-        "-c", "32768",
+        "-c", "65536",
         "--parallel", "8",
         "-cb",
         "-fa", "on",
         "-t", "16",
         "--host", "127.0.0.1",
-        "--port", "8080",
+        "--port", "18080",
     ]
     with server_log.open("w") as slf:
         srv_proc = subprocess.Popen(server_cmd, stdout=slf, stderr=subprocess.STDOUT, start_new_session=True)
     try:
-        wait_for_server_health("http://127.0.0.1:8080/health", timeout_s=300)
+        wait_for_server_health("http://127.0.0.1:18080/health", timeout_s=300, proc=srv_proc)
         run_cmd(
             [
                 sys.executable, "-u", str(SCRIPTS_DIR / "verify_and_correct_v2.py"),
                 "--tasks-file", str(tasks_file),
                 "--out-dir", str(vc_out_dir),
-                "--endpoint", "http://127.0.0.1:8080/v1",
+                "--endpoint", "http://127.0.0.1:18080/v1",
                 "--model", "pqep50-sft",
                 "--max-tasks", str(args.max_vc_tasks),
                 "--max-repair-turns", "2",
                 "--gen-parallel", "8",
                 "--sandbox-workers", "48",
-                "--max-tokens", "2048",
+                "--max-tokens", "3072",
                 "--skip-decontam",
             ],
             env=env,
