@@ -143,6 +143,7 @@ def run_bigcodebench_hard(
     gen_parallel: int = 16,
     sandbox_workers: int = 32,
     max_tasks: Optional[int] = None,
+    max_tokens: int = 8192,
 ) -> Dict[str, Any]:
     import pyarrow.parquet as pq
     from huggingface_hub import hf_hub_download
@@ -174,8 +175,8 @@ def run_bigcodebench_hard(
                     {"role": "user", "content": prompt},
                 ],
                 temperature=0.0,
-                max_tokens=2048,
-                timeout_s=180.0,
+                max_tokens=max_tokens,
+                timeout_s=240.0,
             )
             content = resp["choices"][0]["message"].get("content", "")
             code = extract_python_block(content)
@@ -778,6 +779,7 @@ def main() -> None:
     parser.add_argument("--gen-parallel", type=int, default=16)
     parser.add_argument("--sandbox-workers", type=int, default=32)
     parser.add_argument("--max-tasks", type=int, default=None)
+    parser.add_argument("--max-tokens", type=int, default=8192)
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
 
@@ -786,9 +788,9 @@ def main() -> None:
         return
 
     if args.suite == "bigcodebench_hard":
-        run_bigcodebench_hard(args.endpoint, args.model, args.out_dir, args.gen_parallel, args.sandbox_workers, args.max_tasks)
+        run_bigcodebench_hard(args.endpoint, args.model, args.out_dir, args.gen_parallel, args.sandbox_workers, args.max_tasks, args.max_tokens)
     elif args.suite == "livecodebench":
-        run_livecodebench(args.endpoint, args.model, args.out_dir, args.gen_parallel, args.sandbox_workers, args.max_tasks)
+        run_livecodebench(args.endpoint, args.model, args.out_dir, args.gen_parallel, args.sandbox_workers, args.max_tasks, args.max_tokens)
     elif args.suite == "bfcl":
         run_bfcl_v3(args.endpoint, args.model, args.out_dir, args.gen_parallel, args.max_tasks)
     elif args.suite == "bim_128k":
