@@ -192,7 +192,7 @@ def main() -> None:
     v2_dpo_ckpt = DRIVE_ROOT / "checkpoints" / "pqep50_v2_dpo_r2" / "final_dpo"
     v3_dpo_dir = DRIVE_ROOT / "checkpoints" / "pqep50_v3_dpo_r3"
     v3_final_ckpt = v3_dpo_dir / "final_dpo"
-    v3_merged_dir = Path("/content/pqep50_v3_merged_bf16")
+    v3_merged_dir = Path("/dev/shm/pqep50_v3_merged_bf16")
     v3_bf16_gguf = Path("/content/pqep50_v3_bf16.gguf")
     v3_gguf_dir = Path("/content/pqep50_v3_ggufs")
     v3_gguf_dir.mkdir(parents=True, exist_ok=True)
@@ -311,10 +311,11 @@ def main() -> None:
 
     if decision["passed"]:
         log(f"GATE PASSED! v3 beats v2 (hardened delta={decision['hardened_avg_delta']:+.2f}%)! Exporting remaining quants & uploading...")
-        # Free v2-Q5_K_M first so all 4 v3 quants fit comfortably alongside v3_bf16_gguf!
+        # Free v2-Q5_K_M first (-24 GB -> ~58 GB free on SSD); stage Q8_0 in /dev/shm then move after deleting BF16 GGUF!
         v2_q5_gguf.unlink(missing_ok=True)
         for qtype in ("Q4_K_M", "Q6_K", "Q8_0"):
-            out_g = v3_gguf_dir / f"Qwen4-35B-A3B-Coding-PQEP50-v3-{qtype}.gguf"
+            final_g = v3_gguf_dir / f"Qwen4-35B-A3B-Coding-PQEP50-v3-{qtype}.gguf"
+            tmp_g = Path(f"/dev/shm/Qwen4-35B-A3B-Coding-PQEP50-v3-{qtype}.gguf") if qtype == "Q8_0" else final_g
             run_cmd(
                 [
                     str(LLAMA_BIN / "llama-quantize"),
@@ -322,13 +323,16 @@ def main() -> None:
                     "--tensor-type", "per_layer_token_embd=q4_0",
                     "--tensor-type", "ple_conv1d=bf16",
                     str(v3_bf16_gguf),
-                    str(out_g),
+                    str(tmp_g),
                     qtype,
                     "48",
                 ],
                 env=env,
             )
         v3_bf16_gguf.unlink(missing_ok=True)
+        shm_q8 = Path("/dev/shm/Qwen4-35B-A3B-Coding-PQEP50-v3-Q8_0.gguf")
+        if shm_q8.exists():
+            shutil.move(str(shm_q8), str(v3_gguf_dir / shm_q8.name))
         if hf_token:
             decision["hf_commit_url"] = upload_v3_ggufs(
                 v3_gguf_dir, imatrix_dat, rep.get("delta_markdown", ""), hf_token
