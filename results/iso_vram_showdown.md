@@ -34,7 +34,7 @@
    - With **50% of routed experts deleted and ZERO fine-tuning**, `REAP50-Q8_0` ties unpruned `UD-Q3_K_XL` on `HumanEval` (`91.5%` vs `91.5%`) and trails by only `-1.2%` on `HumanEval+` (`87.8%` vs `89.0%`) and `-2.7%` on `MBPP+` (`70.6%` vs `73.3%`), while using **`30.7%` fewer tokens** on structured Smoke coding tasks (`1,163` vs `1,678`).
 3. **Why Unsloth's Dynamic `UD-Q3_K_XL` Is So Competitive on Qwen4 (and Clear Path to Beat It):**
    - Qwen4's intact 20.48B PLE n-gram table + BF16 attention make dynamic imatrix 3-bit (`UD-Q3_K_XL`) remarkably strong on single-function tasks (`89.0%` HE+ / `73.3%` MBPP+).
-   - To surpass `UD-Q3_K_XL` outright in the 24 GB tier while keeping the 16 GB win, our data points directly to: (a) **imatrix-calibrated `REAP50` / `REAP40` / `REAP25`** (mapping the lossless pruning cliff before 50%), and/or (b) **Stage 5.1 lightweight LoRA healing** to recover the remaining `1.2–2.7%` routing calibration after a 50% cut.
+   - To surpass `UD-Q3_K_XL` outright in the 24 GB tier while keeping the 16 GB win, the data points directly to: (a) **imatrix-calibrated `REAP50` / `REAP40` / `REAP25`** (mapping the lossless pruning cliff before 50%), and/or (b) **Stage 5.1 lightweight LoRA healing** to recover the remaining `1.2–2.7%` routing calibration after a 50% cut.
 
 ---
 

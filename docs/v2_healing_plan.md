@@ -1,7 +1,7 @@
 # Stage 6 Blueprint — `PQEP50-v2` Pure-BF16 Healing, Execution-Verified "Verify & Correct" Dataset & Imatrix Release
 
 ## Goal
-Heal our winning 16 GB 2-step pruned model (**`PQEP50`**, `128` experts, `18.92B` GPU backbone, currently `90.2%` HumanEval / `85.4%` HumanEval+ / `84.9%` MBPP / `72.0%` MBPP+ with zero fine-tuning) via **pure-BF16 LoRA SFT + Execution-Verified "Verify & Correct" RFT/DPO**, while producing a clean, reusable, execution-verified coding dataset on Hugging Face Hub.
+Heal my winning 16 GB 2-step pruned model (**`PQEP50`**, `128` experts, `18.92B` GPU backbone, currently `90.2%` HumanEval / `85.4%` HumanEval+ / `84.9%` MBPP / `72.0%` MBPP+ with zero fine-tuning) via **pure-BF16 LoRA SFT + Execution-Verified "Verify & Correct" RFT/DPO**, while producing a clean, reusable, execution-verified coding dataset on Hugging Face Hub.
 
 ---
 

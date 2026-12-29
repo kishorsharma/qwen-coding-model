@@ -21,17 +21,17 @@ A transparent, step-by-step engineering and learning log for building a compact,
 ### Origin of the Idea
 Seeing local users run `Qwen4-35B-A3B` on 16 GB machines (activating only ~3B parameters per token while streaming idle weights from SSD) sparked a practical question:
 
-> If we only use the model for coding, why keep 256 general-purpose experts, a vision encoder, and non-coding weights sitting in memory — forcing us into low-bit `Q2`/`Q3` quantization?
+> If I only use the model for coding, why keep 256 general-purpose experts, a vision encoder, and non-coding weights sitting in memory — forcing me into low-bit `Q2`/`Q3` quantization?
 
-Instead of treating it as a bloated general LLM, we want to turn it into a **high-precision coding SLM with dedicated experts**, while documenting everything we learn as a community give-back.
+Instead of treating it as a bloated general LLM, I want to turn it into a **high-precision coding SLM with dedicated experts**, while documenting everything I learn as a community give-back.
 
 ### Key Strategy Pivot: From PQEP-First to Direct High-Precision REAP
-1. **Initial constraint-driven idea (PQEP):** When assuming zero GPU budget (Kaggle 2×T4, 32 GB total VRAM), we considered profiling `UD-IQ1_M` (1-bit) to discover unused experts and progressively prune `Q4` → `Q6`/`Q8`.
+1. **Initial constraint-driven idea (PQEP):** When assuming zero GPU budget (Kaggle 2×T4, 32 GB total VRAM), I considered profiling `UD-IQ1_M` (1-bit) to discover unused experts and progressively prune `Q4` → `Q6`/`Q8`.
    - *Risk:* Heavy 1-bit quantization causes compounding hidden-state drift across 40 layers, which can distort router selections. Also, MoE load-balancing loss means very few experts are truly "0% activated."
 2. **Updated strategy (with 1,000 Colab credits):**
-   - With Colab A100/H100 (80 GB VRAM + High-RAM), we can run **direct high-precision REAP saliency calibration** (using `Qwen/Qwen4-35B-A3B-FP8` or `BF16` with n-gram/PLE embeddings kept in system RAM) in ~1–2 hours (~20–40 credits).
+   - With Colab A100/H100 (80 GB VRAM + High-RAM), I can run **direct high-precision REAP saliency calibration** (using `Qwen/Qwen4-35B-A3B-FP8` or `BF16` with n-gram/PLE embeddings kept in system RAM) in ~1–2 hours (~20–40 credits).
    - **REAP saliency** scores each expert by $\text{gate weight} \times \|\text{expert output}\|_2$ instead of raw activation frequency, preserving rare but high-impact experts without requiring full retraining.
-   - **Bonus experiment (Stage 5):** Once we have ground-truth BF16/FP8 saliency scores, we can still test our original PQEP hypothesis (`IQ1`/`Q4` vs `BF16` routing correlation) without risking the quality of our main coding checkpoints.
+   - **Bonus experiment (Stage 5):** Once I have ground-truth BF16/FP8 saliency scores, I can still test my original PQEP hypothesis (`IQ1`/`Q4` vs `BF16` routing correlation) without risking the quality of my main coding checkpoints.
 
 ### Verified Upstream Repositories
 - **Official BF16:** `Qwen/Qwen4-35B-A3B`
@@ -40,7 +40,7 @@ Instead of treating it as a bloated general LLM, we want to turn it into a **hig
 - **REAP Framework:** `https://github.com/CerebrasResearch/reap`
 
 ### Architectural Notes to Verify in Stage 1
-Before spending any GPU credits, we need exact numbers directly from `config.json` and `model.safetensors.index.json`:
+Before spending any GPU credits, I need exact numbers directly from `config.json` and `model.safetensors.index.json`:
 1. Exact parameter & byte count of **routed experts** vs. **shared experts** vs. **attention / Gated DeltaNet** vs. **n-gram / PLE embeddings** vs. **vision encoder** vs. **MTP head**.
 2. Whether routed experts are stored as **fused 3D tensors** (e.g., `[num_experts, ...]` — super fast to slice) or **individual per-expert 2D tensors** (`experts.0.* ... experts.255.*`).
 3. Realistic VRAM footprint after pruning 25%, 40%, 50%, and 60% of routed experts (plus stripping vision & optional MTP) across `Q4_K_M`, `Q5_K_M`, `Q6_K`, and `Q8_0`.
@@ -65,27 +65,27 @@ Before spending any GPU credits, we need exact numbers directly from `config.jso
    - Axis `0` is always the expert index (`0..255`). Slicing 256 → 128 experts is literally 3 index slices per layer + updating `text_config.num_experts = 128`.
 
 3. **Built-in text-only flag + subtle PLE indexing quirk caught early:**
-   - `config.json` includes `"language_model_only": false` — we can strip all 333 `model.visual.*` tensors cleanly.
+   - `config.json` includes `"language_model_only": false` — I can strip all 333 `model.visual.*` tensors cleanly.
    - `config.json` lists `"ple_layer_ids": [2]`, while in the actual safetensors keys the 128 PLE n-gram shards live under `model.language_model.layers.1.ple.*` (0-indexed layer 1). Good catch before writing any layer hooks!
 
 4. **`Qwen/Qwen4-35B-A3B-FP8` is a huge gift for Colab profiling:**
    - Total size is only **56.04 GB** (`53.50B` F8_E4M3 = routed experts + PLE + MTP experts; `3.33B` BF16 = all attention, routers, shared experts, embeddings, norms).
    - That fits **entirely inside a single 80 GB Colab A100/H100** with ~24 GB of headroom — AND keeps every router and attention layer in full BF16!
-   - And when we do the final weight slicing, we can slice the **original BF16 safetensors** layer-by-layer on CPU/disk so our output GGUFs (`Q4_K_M`, `Q5_K_M`, `Q6_K`, `Q8_0`) are quantized cleanly from unquantized BF16 (no double-quantization loss!).
+   - And when doing the final weight slicing, I can slice the **original BF16 safetensors** layer-by-layer on CPU/disk so the output GGUFs (`Q4_K_M`, `Q5_K_M`, `Q6_K`, `Q8_0`) are quantized cleanly from unquantized BF16 (no double-quantization loss!).
 
-5. **The VRAM math strongly validates our core thesis (PLE offloaded to RAM/SSD):**
+5. **The VRAM math strongly validates my core thesis (PLE offloaded to RAM/SSD):**
    - **16 GB VRAM:** Unpruned forces `IQ2_XS` (10.7 GB) or cramped `Q3_K_M` (15.0 GB). **50%-pruned (128 experts)** unlocks **`Q4_K_M` (11.3 GB)** and **`Q5_K_M` (13.0 GB)** with generous KV-cache headroom!
    - **24 GB VRAM:** Unpruned caps at `Q4_K_M` (20.5 GB). **50%-pruned (128 experts)** unlocks **`Q6_K` (14.8 GB)** and near-lossless **`Q8_0` (19.0 GB)**!
 
 ### Next Up — Stage 2 (Dual-Track: Track A Flagship + Track B PQEP Study)
-We elevated **PQEP** from an optional Stage 5 stretch goal into a **first-class Track B** running on the exact same calibration dataset as Track A:
+I elevated **PQEP** from an optional Stage 5 stretch goal into a **first-class Track B** running on the exact same calibration dataset as Track A:
 - **Track A (Flagship Model & Ground Truth):** `Qwen/Qwen4-35B-A3B-FP8` REAP saliency → clean BF16 layer-by-layer slicing → `Q4_K_M`/`Q5_K_M`/`Q6_K`/`Q8_0` GGUFs.
 - **Track B (PQEP Reality Checks):** Measure exact Layer 0→39 routing & saliency drift between `IQ1`/`IQ2`, `INT4/NF4`, and `FP8` ground truth, plus test the 2-step progressive loop (`IQ1` conservative 25% cut → `Q4` 50% cut) vs. one-shot `FP8` REAP50.
 
 Stage 2 concrete deliverables (0 Colab credits):
 1. Design & build the **shared coding + agentic calibration dataset** (~1,000–2,000 fixed sequences).
-2. Inspect `CerebrasResearch/reap` and Qwen4's `transformers` fused-MoE forward pass so our hooks capture exact REAP saliency (`gate_weight × ||expert_output||_2`) and raw routing frequencies.
-3. Write and locally dry-run our **profiler**, **BF16 surgical slicer**, and **PQEP correlation / depth-drift analyzer**.
+2. Inspect `CerebrasResearch/reap` and Qwen4's `transformers` fused-MoE forward pass so my hooks capture exact REAP saliency (`gate_weight × ||expert_output||_2`) and raw routing frequencies.
+3. Write and locally dry-run my **profiler**, **BF16 surgical slicer**, and **PQEP correlation / depth-drift analyzer**.
 
 ---
 
@@ -94,15 +94,15 @@ Stage 2 concrete deliverables (0 Colab credits):
 **Credits spent:** `0` (all code written and verified locally on CPU).
 
 ### Key Technical Findings From Reading `transformers` & `CerebrasResearch/reap` Source
-1. **Why we wrote a custom Qwen4 REAP profiler instead of running `CerebrasResearch/reap` out-of-the-box:**
+1. **Why I wrote a custom Qwen4 REAP profiler instead of running `CerebrasResearch/reap` out-of-the-box:**
    - `CerebrasResearch/reap` (`observer.py`) does not yet register `Qwen4MoeForCausalLM` / `Qwen4MoeForConditionalGeneration` and assumes MoE blocks return a tuple `(hidden_states, router_logits)`.
    - `Qwen4MoeTextSparseMoeBlock.forward()` returns only `expert_output`, while `Qwen4MoeTextExperts.forward(hidden_states, top_k_index, top_k_weights)` already receives exact `top_k_index` and `top_k_weights`!
-   - By wrapping `Qwen4MoeTextExperts` directly, we compute Cerebras's exact REAP formula (`weighted_ean_sum / expert_frequency`) **only on the 8 routed experts per token** — ~32× faster and avoiding `reap`'s dense `[256, seq_len, 2048]` (~4 GB/layer) activation buffer.
+   - By wrapping `Qwen4MoeTextExperts` directly, I compute Cerebras's exact REAP formula (`weighted_ean_sum / expert_frequency`) **only on the 8 routed experts per token** — ~32× faster and avoiding `reap`'s dense `[256, seq_len, 2048]` (~4 GB/layer) activation buffer.
 2. **Text-only loading is native in `transformers`:**
    - `Qwen4MoeForCausalLM` defines `_keys_to_ignore_on_load_unexpected = [r"^mtp.*", r"^model.visual.*"]`, automatically skipping both vision and MTP weights during profiling!
 3. **Critical catch on `Qwen/Qwen4-35B-A3B-FP8` vs. BF16:**
    - Inspecting `qwen4_fp8_index.json` revealed **64,361 keys**: FP8 stores unfused per-expert weights + blockwise `[128, 128]` `weight_scale_inv` tensors, whereas BF16 stores fused 3D tensors (`1,466` keys).
-   - We built both **blockwise FP8 on-the-fly single-expert dequantization** (works cleanly on both A100 and H100!) AND an unfused `ModuleList` fallback into `scripts/profile_reap.py` so profiling won't crash on FP8 or 4-bit BNB checkpoints.
+   - I built both **blockwise FP8 on-the-fly single-expert dequantization** (works cleanly on both A100 and H100!) AND an unfused `ModuleList` fallback into `scripts/profile_reap.py` so profiling won't crash on FP8 or 4-bit BNB checkpoints.
 
 ### Artifacts Built & Verified Locally (`scripts/dry_run_verify.py` — 4/4 PASS)
 - `docs/stage2_calibration_design.md` + `scripts/build_calibration_dataset.py` — 6-domain stratified coding + agentic calibration recipe (25% multi-lang code, 20% code instruct, 20% agentic tool-use, 15% SQL/shell/DevOps, 10% diffs/debugging, 10% general anchor) + frozen 64-sample smoke JSONL (`sha256:b03981b8b0aad8d4`).
@@ -113,9 +113,9 @@ Stage 2 concrete deliverables (0 Colab credits):
 ### Evaluation Strategy Upgrade (Pre-Stage 3 Decision)
 Reviewing the `r/MacLocalLLM` real-world agentic benchmark comparing `Qwen4-35B-A3B` (3B active MoE) vs. `Muse-Glimmer-1.5-30B` (28B active Dense) surfaced a critical evaluation insight: passing self-generated unit tests (`65/65`) does not guarantee meeting an external engineering specification (`15/23` independent checks for 4-bit Qwen4 at 128K).
 
-To make our Stage 4 Iso-VRAM results fully trustworthy and apples-to-apples for the local LLM community, we upgraded Stage 4 evaluation to combine:
+To make my Stage 4 Iso-VRAM results fully trustworthy and apples-to-apples for the local LLM community, I upgraded Stage 4 evaluation to combine:
 1. **Standard automated coding benchmarks:** EvalPlus (`HumanEval+`, `MBPP+`), `LiveCodeBench`, `BigCodeBench`, and `BFCL` (agentic JSON function calling).
-2. **Real-world autonomous agentic benchmark:** [`aldovinojr-star/local-llm-bim-coding-benchmark`](https://github.com/aldovinojr-star/local-llm-bim-coding-benchmark) (23 independent executable functional checks) — letting us test directly whether a **50%-pruned `Q6_K`/`Q8_0` Qwen4** improves real-world spec adherence over unpruned lower-bit `Q3`/`Q4` Qwen4 inside the same VRAM budget.
+2. **Real-world autonomous agentic benchmark:** [`aldovinojr-star/local-llm-bim-coding-benchmark`](https://github.com/aldovinojr-star/local-llm-bim-coding-benchmark) (23 independent executable functional checks) — letting me test directly whether a **50%-pruned `Q6_K`/`Q8_0` Qwen4** improves real-world spec adherence over unpruned lower-bit `Q3`/`Q4` Qwen4 inside the same VRAM budget.
 
 ### Next Up — Stage 3 (First Colab Run!)
 1. Create a clean, copy-paste-ready Colab notebook (`notebooks/stage3_colab_profiling.ipynb`) that:
@@ -134,7 +134,7 @@ To make our Stage 4 Iso-VRAM results fully trustworthy and apples-to-apples for 
 **Persistent Storage:** `/content/drive/MyDrive/qwen-coding-model/` (all calibration data, raw saliency JSONs, 8 archived milestones, logs, CSVs, Markdown reports, 4 publication figures, and permanent notebook).
 
 ### 1. Engineering Breakthrough: Multi-Layer GPU Super-Block Sequential REAP (`scripts/profile_reap_sequential.py`)
-- Because Ampere A100 (`sm_80 < sm_89`) triggers `FineGrainedFP8HfQuantizer(dequantize=True)` in `transformers 5.27.1` (expanding 56 GB FP8 → 106 GB BF16, OOMing a 40 GB GPU), we engineered a 100% bit-exact **14-Layer GPU Super-Block Sequential REAP Profiler**:
+- Because Ampere A100 (`sm_80 < sm_89`) triggers `FineGrainedFP8HfQuantizer(dequantize=True)` in `transformers 5.27.1` (expanding 56 GB FP8 → 106 GB BF16, OOMing a 40 GB GPU), I engineered a 100% bit-exact **14-Layer GPU Super-Block Sequential REAP Profiler**:
   - Loads Layer 1's 128 FP8 PLE n-gram shards (`20.48 GB`) once into a CPU lookup cache (`float8_e4m3fn`), avoiding the `76.3 GiB` meta-tensor GPU OOM.
   - Streams 14 decoder layers onto the A100 simultaneously (`30.91 GB / 40.96 GB` VRAM), runs `(domain, seq_len)`-sorted micro-batches (`batch_size=32`, `chunk_size=2048`) with `flash-linear-attention 0.6.2`, accumulates exact float64 REAP sums on GPU, and flushes cleanly between super-blocks.
   - **Result:** **3.48× speedup** (`0.62 → 2.22–2.29 seq/s`, `~15.2 min / 2,048 samples`), zero OOMs, `missing=0 / unexpected=0` across all 40 layers, and `0` NaN/Inf.
@@ -157,7 +157,7 @@ Comparing Option A (curated SWE-agent / code-reasoning / code-instruct / tool-us
   - **40% Prune (Keep 154):** `138.2` (**89.8%**) Core Consensus Keep | `15.8` each Specialist | `86.2` (84.5%) Consensus Prune
   - **50% Prune (Keep 128):** `111.3` (**86.9%**) Core Consensus Keep | `16.7` each Specialist | `111.3` (**86.9%**) Consensus Prune
   - **60% Prune (Keep 102):** `84.7` (**83.0%**) Core Consensus Keep | `17.3` each Specialist | `136.7` (**88.8%**) Consensus Prune
-- **Domain Specialization Proof:** `sql_shell_devops` correlates at only `0.558–0.612` with other coding domains, and `agentic_swe_trajectories` vs. `general_anchor` is `0.634` — proving Qwen4-35B-A3B has dedicated SQL/DevOps & SWE-agent specialist experts protected by our blended dataset.
+- **Domain Specialization Proof:** `sql_shell_devops` correlates at only `0.558–0.612` with other coding domains, and `agentic_swe_trajectories` vs. `general_anchor` is `0.634` — proving Qwen4-35B-A3B has dedicated SQL/DevOps & SWE-agent specialist experts protected by my blended dataset.
 
 ### 4. Track B PQEP Reality Checks (`4,096` Exact Sample-Matched vs. `saliency_qwen4_fp8_at_4096.json`)
 
@@ -186,7 +186,7 @@ Comparing Option A (curated SWE-agent / code-reasoning / code-instruct / tool-us
 - **Iso-VRAM EvalPlus Showdown (2,200 unit-tested Python programs):** Colab `NVIDIA L4` (`23.0 GiB` VRAM) — **~8–10 compute units total**.
 
 ### 1. Track A `REAP50` GGUFs Published to Hugging Face Hub
-Stream-sliced original unquantized BF16 `Qwen/Qwen4-35B-A3B` (`256 → 128` coding experts, vision + MTP stripped) using our 24,576-sample Stage 3 FP8 saliency JSON, converted natively via `ggml-org/llama.cpp` (`conversion/qwen4exp.py` `--no-mtp`), and uploaded all 4 GGUFs (`133.92 GB` total) + pruning manifests to [`brijksharma/Qwen4-35B-A3B-Coding-REAP-GGUF`](https://huggingface.co/brijksharma/Qwen4-35B-A3B-Coding-REAP-GGUF):
+Stream-sliced original unquantized BF16 `Qwen/Qwen4-35B-A3B` (`256 → 128` coding experts, vision + MTP stripped) using my 24,576-sample Stage 3 FP8 saliency JSON, converted natively via `ggml-org/llama.cpp` (`conversion/qwen4exp.py` `--no-mtp`), and uploaded all 4 GGUFs (`133.92 GB` total) + pruning manifests to [`brijksharma/Qwen4-35B-A3B-Coding-REAP-GGUF`](https://huggingface.co/brijksharma/Qwen4-35B-A3B-Coding-REAP-GGUF):
 - `Qwen4-35B-A3B-Coding-REAP50-Q4_K_M.gguf` (`25.73 GB` disk, ~11.3 GiB GPU VRAM)
 - `Qwen4-35B-A3B-Coding-REAP50-Q5_K_M.gguf` (`28.92 GB` disk, **`13.09 GiB` measured GPU VRAM w/ 16K ctx**)
 - `Qwen4-35B-A3B-Coding-REAP50-Q6_K.gguf` (`37.35 GB` disk, ~14.8 GiB GPU VRAM)
@@ -204,7 +204,7 @@ Stream-sliced original unquantized BF16 `Qwen/Qwen4-35B-A3B` (`256 → 128` codi
 ### 3. Headline Findings
 1. **16 GB Tier Win on Hardened `MBPP+`, Speed & Conciseness:** `REAP50-Q5_K_M` beat unpruned `UD-IQ2_XS` by **`+2.9%`** on 35× hardened `MBPP+` (`70.6%` vs `67.7%` — where 2-bit suffered a `-17.5%` edge-case collapse from its 85.2% base score!), decoded **`+27%` faster** (`67.0` vs `52.9 tok/s`), and used **`23.3%` fewer tokens on MBPP** (`346` vs `451` avg/task) and **`29.3%` fewer tokens on Smoke** (`1,114` vs `1,576`).
 2. **Zero-Shot 50% Pruning Holds `91.5%` HumanEval / `87.8%` HumanEval+ at `Q8_0`:** Comparing `REAP50-Q8_0` vs `REAP50-Q5_K_M` proved `+3.0%` of the HumanEval+ gap at `Q5_K_M` was non-imatrix 5-bit quantization, not pruning! With zero fine-tuning, `REAP50-Q8_0` tied unpruned `UD-Q3_K_XL` on `HumanEval` (`91.5%`) and trailed by only `-1.2%` on `HumanEval+` and `-2.7%` on `MBPP+` while dropping hardware requirements from a 40–48 GB GPU down to a 24 GB consumer GPU (`19.06 GiB` measured).
-3. **Clear Next Levers:** (a) Run the real-world multi-file **23-check BIM agentic coding benchmark** (thinking ON) where 2-bit/3-bit long-context fragility is much harsher; (b) test **Track B Progressive PQEP50** & **`REAP25`/`REAP40`** frontier; and (c) evaluate **Stage 5.1 lightweight LoRA healing** or imatrix quantization if we want to beat `UD-Q3_K_XL` outright at 24 GB.
+3. **Clear Next Levers:** (a) Run the real-world multi-file **23-check BIM agentic coding benchmark** (thinking ON) where 2-bit/3-bit long-context fragility is much harsher; (b) test **Track B Progressive PQEP50** & **`REAP25`/`REAP40`** frontier; and (c) evaluate **Stage 5.1 lightweight LoRA healing** or imatrix quantization if I want to beat `UD-Q3_K_XL` outright at 24 GB.
 
 ---
 
@@ -371,7 +371,7 @@ Every single checkpoint improved monotonically on held-out validation (`0` overf
 Ran all remaining suites in parallel across 3 `llama-server` ports (`~65 GB / 95.6 GB` VRAM, `/dev/shm` RAM-disk GGUF, `99%` GPU util):
 - **Iso-Precision (`Q5` vs. `Q5`) Ceiling (`unsloth/Qwen4-35B-A3B-GGUF:UD-Q5_K_XL`, 256 experts, `~28 GiB` VRAM):**
   - Unpruned `UD-Q5_K_XL` scored `91.5%` HE / `87.2%` HE+ / `87.6%` MBPP / `70.1%` MBPP+ (`29,494` HE / `59,603` MBPP tokens).
-  - Our 50%-pruned **`PQEP50-v3-Q5_K_M` (`128` experts, `13.09 GiB` VRAM)** beat unpruned `UD-Q5_K_XL` by **`+2.4%` HE**, **`+2.4%` HE+**, and **`+3.2%` MBPP+** while cutting MBPP output tokens by **`-20.7%`** and cutting VRAM in **HALF**!
+  - My 50%-pruned **`PQEP50-v3-Q5_K_M` (`128` experts, `13.09 GiB` VRAM)** beat unpruned `UD-Q5_K_XL` by **`+2.4%` HE**, **`+2.4%` HE+**, and **`+3.2%` MBPP+** while cutting MBPP output tokens by **`-20.7%`** and cutting VRAM in **HALF**!
 - **BFCL v3 (`1,240` tasks, native `--jinja` tools):** **`82.02%`** (`1,017/1,240` — `simple 92.3%`, `multiple 91.5%`, `parallel 86.0%`, `parallel_mult 76.0%`, `irrelevance 58.8%`).
 - **23-Check 128K BIM (Thinking ON):** **`20 / 23` (`87.0%`)** in **`5.84 min`** (fastest BIM build of the entire study; `README.md` + `92/96` self-pytests).
 - **LiveCodeBench (`test6`, `175` post-cutoff competitive tasks, Thinking ON `4K` cap):** **`32.0%`** (`56/175` — **`Easy 72.1%`**, **`Medium 38.5%`**, `Hard 6.3%`).

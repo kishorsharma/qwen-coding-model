@@ -1,6 +1,6 @@
 # Qwen4-35B-A3B Coding Specialist — Open MoE Pruning Lab
 
-An educational, fully documented open-source research project exploring **how much of `Qwen4-35B-A3B` we can prune for coding-only workloads** so local users can run **higher-precision coding models (`Q5`/`Q6`/`Q8`) on tighter VRAM budgets (16 GB – 24 GB)**.
+An educational, fully documented open-source research project exploring **how much of `Qwen4-35B-A3B` can be pruned for coding-only workloads** so local users can run **higher-precision coding models (`Q5`/`Q6`/`Q8`) on tighter VRAM budgets (16 GB – 24 GB)**.
 
 ## Why This Project Exists
 
@@ -9,7 +9,7 @@ Modern sparse Mixture-of-Experts (MoE) models like `Qwen4-35B-A3B` only activate
 Most local users running coding agents don't use vision, multilingual trivia, or non-coding domains — yet those idle weights consume VRAM and force users down to aggressive `Q2`/`Q3` quantization, which hurts syntax accuracy, debugging, and JSON tool-calling.
 
 **Core Question:**
-> If we strip non-coding components and prune low-saliency experts using **REAP** (*Router-weighted Expert Activation Pruning*), can a smaller coding-specialized Qwen4 at **higher precision (`Q6_K`/`Q8_0`)** outperform the unpruned model at **lower precision (`Q2`/`Q3`/`Q4`)** inside the **same VRAM budget**?
+> If I strip non-coding components and prune low-saliency experts using **REAP** (*Router-weighted Expert Activation Pruning*), can a smaller coding-specialized Qwen4 at **higher precision (`Q6_K`/`Q8_0`)** outperform the unpruned model at **lower precision (`Q2`/`Q3`/`Q4`)** inside the **same VRAM budget**?
 
 ## Dual-Track Research Design
 

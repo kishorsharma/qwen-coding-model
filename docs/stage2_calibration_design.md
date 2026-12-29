@@ -4,13 +4,13 @@
 
 ## 1. Target Calibration Scale (Upgraded Blended Option A + Option B Mix)
 - **Full Blended Calibration Set (`--mode hf-blend`):** Uncapped unique sample scaling — recommended **`8,192` samples** (~8M–12M tokens) or up to **`24,576` unique samples** (`--num-samples 0`, full Cerebras REAP paper scale), with **SHA-256 whitespace-normalized deduplication** and a **strict held-out benchmark firewall** (zero overlap with `HumanEval+`, `MBPP+`, `LiveCodeBench`, `BigCodeBench`, `BFCL`, or `local-llm-bim-coding-benchmark`).
-- **Live Convergence Tracking:** `scripts/profile_reap.py` checkpoints atomically every `512` samples (`--checkpoint-every 512 --resume`) and logs live Top-50% / Top-75% overlap and Spearman ρ so we can verify empirical convergence directly in Stage 3.
+- **Live Convergence Tracking:** `scripts/profile_reap.py` checkpoints atomically every `512` samples (`--checkpoint-every 512 --resume`) and logs live Top-50% / Top-75% overlap and Spearman ρ so I can verify empirical convergence directly in Stage 3.
 - **Smoke-Test Subset (`coding_calib_smoke_64.jsonl`):** `64` stratified sequences for 2-minute sanity checks and throughput estimation.
 - **Deterministic Seed:** `seed = 42` across all sampling and shuffling.
 
 ## 2. Blended Domain Mixture Recipe (`--mode hf-blend`)
 
-| Track / Domain Bucket | Share | Purpose / Why We Include It | Primary Hugging Face Sources |
+| Track / Domain Bucket | Share | Purpose / Why It's Included | Primary Hugging Face Sources |
 | :--- | ---: | :--- | :--- |
 | **Option B:** `reap_calib_0xsero` | **50%** | Battle-tested ~44K benchmark-free REAP calibration mix (coding, agentic, tool calls, CUDA, terminal, reasoning, long-context) | `0xSero/reap-calibration-data-v1` (fallback `OpenMOSE/reap-calib-mix`) |
 | **Option A1:** `agentic_swe_trajectories` | **12%** | Multi-turn repo exploration, bash execution, debugging & patch loops (Cerebras REAP recipe) | `SWE-bench/SWE-smith-trajectories` (`tool` split) |
@@ -36,7 +36,7 @@ Every line in `coding_calib_v1.jsonl` follows this strict schema:
 }
 ```
 
-Keeping `domain` and `sub_domain` attached to every calibration example unlocks **per-domain expert heatmaps** in Stage 3 — letting us visually verify whether Python, SQL, JSON tool-calling, and general English activate distinct or overlapping experts across Layers 0 → 39.
+Keeping `domain` and `sub_domain` attached to every calibration example unlocks **per-domain expert heatmaps** in Stage 3 — letting me visually verify whether Python, SQL, JSON tool-calling, and general English activate distinct or overlapping experts across Layers 0 → 39.
 
 ## 4. Generating the Dataset
 
