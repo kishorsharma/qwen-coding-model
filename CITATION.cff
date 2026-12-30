@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+title: "Qwen4-35B-A3B Coding Specialist (PQEP50-v3) — Open MoE Pruning & Pure-BF16 Healing Lab"
+message: "If you use these pruned models, datasets, or scripts in your work, benchmarks, or derivative quants, please cite this repository."
+type: software
+authors:
+  - family-names: "Sharma"
+    given-names: "Brij Kishor"
+repository-code: "https://github.com/kishorsharma/qwen-coding-model"
+url: "https://huggingface.co/brijksharma/Qwen4-35B-A3B-Coding-PQEP50-v3-GGUF"
+license: Apache-2.0
+version: "3.0.0"
+date-released: "2026-12-29"
+keywords:
+  - mixture-of-experts
+  - model-pruning
+  - qwen4
+  - coding-llm
+  - reap
+  - pqep
+  - gguf
+  - local-llm

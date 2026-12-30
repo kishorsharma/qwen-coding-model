@@ -20,6 +20,26 @@ Both tracks share the **exact same deterministic coding calibration dataset**, s
   1. **Reality Check #1 (Depth Drift):** Layer-by-layer Spearman rank correlation & Top-128 expert overlap comparing `IQ1`/`IQ2` and `INT4/NF4` against ground-truth `FP8` saliency across Layers 0 → 39.
   2. **Reality Check #2 (Dead Experts vs. Saliency & Progressive Pruning):** Does conservative 25% pruning at `IQ1`/`IQ2` followed by 50% pruning at `Q4` match direct one-shot `FP8` REAP50?
 
+## Visual Benchmark Summary (Zero-Clutter Results)
+
+> Interactive dashboard with live `16K | 128K | 256K | 512K | 1M` context switching & raw JSON verification: [`results/figures/benchmark_dashboard.html`](results/figures/benchmark_dashboard.html) (generated deterministically by [`scripts/generate_benchmark_charts.py`](scripts/generate_benchmark_charts.py)).
+
+### 1. Coding Pareto Frontier at 256K & 512K Context (`PQEP50-v3` vs. Unpruned)
+![Qwen4-35B-A3B Coding Pareto Frontier at 256K Context](results/figures/01_pareto_frontier_256k.png)
+
+![Qwen4-35B-A3B Coding Pareto Frontier at 512K Context](results/figures/01b_pareto_frontier_512k.png)
+
+### 2. Full 6-Panel Long-Context, Token Efficiency & 5-Suite Dashboard
+![PQEP50-v3 6-Panel Benchmarks and 1M Context Scaling](results/figures/02_unsloth_style_6panel_benchmarks.png)
+
+### 3. Independent 8 GB GPU Community Benchmark (`Pigzields/halcyon` + DFlash2 on RTX 3070 Ti)
+![Independent 8 GB GPU Shootout PQEP50-v3-Q4_K_M vs Swift](results/figures/05_community_8gb_shootout.png)
+
+### 4. Track B PQEP Depth-Drift & Stage 1 Architecture Anatomy
+![Track B PQEP Depth-Drift and Critical Expert Casualties](results/figures/03_track_b_pqep_depth_drift.png)
+
+![Stage 1 Qwen4 Architecture Anatomy and Minimum GPU Tier Drop](results/figures/04_architecture_vram_anatomy.png)
+
 ## Published Models & Datasets (Hugging Face Hub)
 
 Always pass `-ot per_layer_token_embd=CPU --load-mode mmap --lazy-mode on` in `llama.cpp` so Qwen4's 20.48B PLE n-gram table stays off GPU VRAM (`11.52 GB` in `PQEP50-v3` with exact `q4_0`-PLE).
@@ -76,3 +96,19 @@ qwen-coding-model/
 - **GGUF Reference:** [`unsloth/Qwen4-35B-A3B-GGUF`](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF)
 - **Pruning Method:** [CerebrasResearch/reap](https://github.com/CerebrasResearch/reap) (*REAP the Experts: Why Pruning Prevails for One-Shot MoE Compression*)
 - **Real-World Agentic Benchmark:** [aldovinojr-star/local-llm-bim-coding-benchmark](https://github.com/aldovinojr-star/local-llm-bim-coding-benchmark) (paired with EvalPlus `HumanEval+`/`MBPP+`, `LiveCodeBench`, `BigCodeBench`, and `BFCL`)
+
+## License & Citation
+
+Released under the **Apache License 2.0** (see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE)). Under **Section 4(d)** of Apache-2.0, any redistribution, re-quantization, fine-tune, or derivative work must retain the attribution notices in [`NOTICE`](NOTICE).
+
+If you use `PQEP50-v3`, the verified datasets, or these pruning/healing scripts in your benchmarks, models, or research, please cite:
+
+```bibtex
+@misc{sharma2026qwen4pqep50,
+  title        = {Qwen4-35B-A3B Coding Specialist (PQEP50-v3): Progressive Quantization-Guided MoE Expert Pruning and Pure-BF16 Execution-Verified Healing},
+  author       = {Sharma, Brij Kishor},
+  year         = {2026},
+  howpublished = {\url{https://huggingface.co/brijksharma/Qwen4-35B-A3B-Coding-PQEP50-v3-GGUF}},
+  note         = {GitHub: https://github.com/kishorsharma/qwen-coding-model}
+}
+```

@@ -1,0 +1,19 @@
+Qwen4-35B-A3B Coding Specialist (PQEP50-v3 / REAP MoE Pruning Lab)
+Copyright 2026 Brij Kishor Sharma (https://github.com/kishorsharma/qwen-coding-model)
+
+This product includes pruned and post-trained model weights, execution-verified
+coding datasets, calibration artifacts, benchmarks, and software developed by
+Brij Kishor Sharma:
+- Flagship Model: https://huggingface.co/brijksharma/Qwen4-35B-A3B-Coding-PQEP50-v3-GGUF
+- Verified Dataset: https://huggingface.co/datasets/brijksharma/Qwen4-Coding-Verified-Dataset
+- Saliency Dataset: https://huggingface.co/datasets/brijksharma/Qwen4-35B-A3B-Coding-REAP-Saliency
+- Source Repository: https://github.com/kishorsharma/qwen-coding-model
+
+If you redistribute, re-quantize, fine-tune, benchmark, or build derivative works
+from these models, datasets, or scripts, please retain this NOTICE file and credit
+Brij Kishor Sharma in accordance with Section 4(d) of the Apache License 2.0.
+
+Upstream Attribution:
+- Base Model: Qwen/Qwen4-35B-A3B (Copyright Alibaba Cloud / Qwen Team),
+  licensed under the Apache License, Version 2.0.
+- Pruning Methodology Inspiration: REAP (CerebrasResearch/reap).
